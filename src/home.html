@@ -115,6 +115,14 @@
     .utility-label { display: none; font-size: 12px; }
     .mobile-nav { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 12px; scrollbar-width: none; }
     .mobile-nav::-webkit-scrollbar { display: none; }
+    .site-shortcuts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding-block: 6px; border-bottom: 1px solid var(--border-hairline); }
+    .shortcut-label { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+    .shortcut-link { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 10px; border-radius: 6px; color: var(--accent-tide); font-size: 13px; font-weight: 500; white-space: nowrap; }
+    .shortcut-link:hover { background: var(--accent-tide-soft); text-decoration: underline; text-underline-offset: 3px; }
+    .shortcut-docs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding-inline-start: 12px; border-inline-start: 1px solid var(--border-hairline); }
+    @media (max-width: 600px) {
+      .shortcut-docs { flex-basis: 100%; padding-inline-start: 0; border-inline-start: 0; }
+    }
     main.page-shell { padding-top: 0; }
     .editorial-hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; column-gap: clamp(32px, 6vw, 150px); padding-block: clamp(40px, 5vw, 104px); }
     .hero-copy { padding-block: 24px; }
@@ -225,6 +233,17 @@
 <button type="button" id="mnav-practice" onclick="switchView('practice')" class="mnav-tab shrink-0 px-3 py-1.5 rounded-lg text-xs surface-subtle">工具与编年</button><button type="button" onclick="openAboutModal()" class="shrink-0 px-3 py-1.5 rounded-lg text-xs surface-subtle">关于观澜</button></nav>
     </div>
   </header>
+  <nav class="page-shell site-shortcuts" aria-label="快捷导航">
+    <span class="shortcut-label">快捷导航</span>
+    <a class="shortcut-link" href="https://www.zz-home.site/finance/"><i data-lucide="chart-no-axes-combined" class="w-4 h-4" aria-hidden="true"></i>Finance</a>
+    <a class="shortcut-link" href="https://www.zz-home.site/podcast/"><i data-lucide="headphones" class="w-4 h-4" aria-hidden="true"></i>Podcast</a>
+    <div class="shortcut-docs" role="group" aria-label="PDF 指南">
+      <span class="shortcut-label">PDF 指南</span>
+      <a class="shortcut-link" href="materials/claude-guide.pdf" title="Claude：从家宽配置到礼品卡订阅">Claude</a>
+      <a class="shortcut-link" href="materials/chatgpt-pro-guide.pdf" title="ChatGPT Pro 省钱实操攻略">GPT</a>
+      <a class="shortcut-link" href="materials/gemini-ultra-guide.pdf" title="土区 Gemini Ultra 5x 实操指南">Gemini</a>
+    </div>
+  </nav>
 
   <!-- Main Content Container -->
   <main id="main" class="page-shell pb-6 space-y-10">
@@ -410,6 +429,23 @@
           <!-- Populated dynamically from DOMAINS -->
         </div>
       </div>
+      <section class="editorial-note" aria-labelledby="host-skills">
+        <div>
+          <p class="eyebrow">群主 · 数读</p>
+          <h2 id="host-skills" class="font-editorial">我写的 AI Skills</h2>
+          <a class="inline-block mt-3 text-sm underline underline-offset-4" href="https://github.com/Zhong-Ze-Wei">GitHub · @Zhong-Ze-Wei ↗</a>
+        </div>
+        <div class="grid gap-6 sm:grid-cols-2">
+          <article>
+            <h3 class="font-editorial text-xl"><a class="underline underline-offset-4" href="https://github.com/Zhong-Ze-Wei/aptum">aptum ↗</a></h3>
+            <p class="mt-3 text-sm leading-loose text-zinc-600 dark:text-slate-300">让 AI 根据读者调整表达。同一段技术进展，写给同事时讲清实现细节，写给业务方时说清影响和需要决定的事。</p>
+          </article>
+          <article>
+            <h3 class="font-editorial text-xl"><a class="underline underline-offset-4" href="https://github.com/Zhong-Ze-Wei/temper">temper · 淬炼 ↗</a></h3>
+            <p class="mt-3 text-sm leading-loose text-zinc-600 dark:text-slate-300">当同一个 AI 任务有时做得好、有时做得差，用 temper 定下验收标准，对照每轮结果，再把具体反馈用到下一轮。</p>
+          </article>
+        </div>
+      </section>
       <div class="editorial-note">
         <div><p class="eyebrow">从一次对话开始</p><h2 class="font-editorial">观察，交谈，<br>一起走进变化。</h2></div>
         <blockquote>“一群刚刚进入真实工作世界的年轻人，在亲眼经历认知劳动自动化的第一波冲击后，一边疯狂试用工具，一边用自己的职业、项目、公司和人生作为实验材料，试图理解：当机器越来越会做事，人到底还剩下什么。”<footer>数读 · 2026.09.15 &nbsp; / &nbsp; 首次蒸馏序言</footer></blockquote>
