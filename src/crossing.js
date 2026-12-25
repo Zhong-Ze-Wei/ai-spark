@@ -16,7 +16,12 @@ function createCrossing(canvas){
     ['#3d4a5d','#6c798f',2],['#314c49','#5f7d76',1],['#5d4c3c','#957656',0],['#345069','#577c91',3],
     ['#253947','#576879',0],['#5c4a34','#90775a',2],['#3f5060','#8296a0',1],['#404d55','#738287',3],
     ['#4a6177','#8094a7',3],['#57533d','#87856d',0],['#444450','#82786a',2],['#2d4458','#6c7e8b',1],
-    ['#365466','#618490',3],['#42495d','#76859b',2],['#354150','#966533',0],['#45454a','#817679',1]
+    ['#365466','#618490',3],['#42495d','#76859b',2],['#354150','#966533',0],['#45454a','#817679',1],
+    ['#405d7a','#8197b3',1],['#243749','#b5a996',4],['#635b43','#a9966d',3],['#354e63','#83909a',0],
+    ['#334650','#788d95',5],['#2f475a','#668894',6],['#506683','#92adbd',2],['#755431','#c39856',3],
+    ['#45434b','#7f7b85',7],['#30364e','#626d84',2],['#37565b','#587677',0],['#393943','#6e7680',3],
+    ['#3a464c','#708089',2],['#877c67','#d0c2a4',7],['#4e6472','#8397a1',8],['#3b576b','#77949c',1],
+    ['#485879','#8b97af',4],['#2d3841','#565c6b',0],['#455c74','#7590a4',0],['#394d64','#637f9a',6]
   ]
   let actorIndex=0
   let seed=81743
@@ -175,17 +180,27 @@ function createCrossing(canvas){
     ctx.save();ctx.translate(...head);ctx.rotate(look)
     fill(lit,[[-7,-4],[-4,-9],[5,-9],[9,-5],[9,-1],[11,1],[9,2],[7.9,8],[1,9],[-5,4]],true)
     fill(skin,[[-6,-1],[-1,4],[6,8],[1,9],[-5,6]])
-    fill('#162831',[[-9,-6],[-5,-10],[-7,-12],[0,-11],[4,-12],[9,-9],[10,-6],[5,-5],[2,-1],[0,1],[-3,5],[-7,4],[-8,0],[-10,-1]],true)
-    line('#64727a',1,[[-7,-7],[0,-10],[5,-8]])
+    const silver=[4,6].includes(hair)
+    if(hair!==8)fill(silver?'#838787':'#162831',[[-9,-6],[-5,-10],[-7,-12],[0,-11],[4,-12],[9,-9],[10,-6],[5,-5],[2,-1],[0,1],[-3,5],[-7,4],[-8,0],[-10,-1]],true)
+    if(hair!==8)line(silver?'#d6d2bf':'#64727a',1,[[-7,-7],[0,-10],[5,-8]])
     if(hair===1){
       dot('#18272b',-10,-7,6,5,-.5)
       line('#c6532a',1.65,[[-8,-6],[-14,-15]])
       line('#263437',1,[[-6,-4],[-13,3],[-20,6+gust]])
-    }else if(hair===2){
-      line('#1c232b',1.25,[[1,-3],[10,-3],[10,0],[6,.6],[5,-2]])
+    }else if(hair===2||hair===4){
+      line(hair===4?'#8b3424':'#1c232b',1.25,[[1,-3],[10,-3],[10,0],[6,.6],[5,-2]])
       line('#dedacf',.6,[[6,-2],[9,-2]])
     }else if(hair===3){
       fill('#142632',[[-11,-5],[-5,-9],[1,-4],[-2,3],[-2,8],[-12,10],[-17,7+gust],[-12,4]])
+    }else if(hair===5){
+      fill('#1d3045',[[-11,-4],[-10,-10],[-4,-14],[4,-13],[9,-10],[10,-6],[18,-5],[17,-4],[2,-6]])
+      line('#677e91',1.1,[[0,-14],[3,-11],[4,-7],[15,-6]])
+    }else if(hair===7){
+      for(let k=0;k<6;k++)dot('#202b34',-7-k*2.5,-1+k*3.6+gust*k/5,3-k*.22,3.7,-.5)
+      line('#bd4321',2,[[-18,14+gust],[-22,11+gust]])
+    }else if(hair===8){
+      line('#6a5d4b',2.4,[[-1,8],[4,10],[7,9]])
+      line('#dfb389',.9,[[-6,-4],[-4,-8],[0,-8.4]])
     }
     dot('#c79069',.3,1.6,1.6,2.2)
     dot(ink,7,-1.5,.95,.68)
@@ -311,10 +326,25 @@ function createCrossing(canvas){
       const t=i/N,x=spline(t,0),y=spline(t,1)
       return [x,y,spline(t,2)-x,spline(t,3)-y]
     })
-    return (t,w)=>{
+    const point=(t,w)=>{
       const p=clamp(t)*N,j=min(N-1,Math.floor(p)),s=p-j,a=samples[j],b=samples[j+1]
       return [mix(a[0]+w*a[2],b[0]+w*b[2],s),mix(a[1]+w*a[3],b[1]+w*b[3],s)]
     }
+    // Project a finger onto a painted cross section. Testing a sparse
+    // subset keeps pointer movement cheap even on a dense canvas.
+    point.project=(x,y,radius)=>{
+      let distance=radius*radius,hit=null
+      for(let i=0;i<=N;i+=8){
+        const [a,b,dx,dy]=samples[i],u=x-a,v=y-b
+        const w=clamp((u*dx+v*dy)/(dx*dx+dy*dy||1))
+        const d=(u-dx*w)**2+(v-dy*w)**2
+        if(d>=distance)continue
+        distance=d
+        hit={t:i/N,w:clamp(w,.16,.84),width:hypot(dx,dy),point}
+      }
+      return hit
+    }
+    return point
   }
   const headwater=stream([
     [309,201,303,205],[400,222,368,225],[430,242,393,239],[397,260,373,250],
@@ -346,6 +376,16 @@ function createCrossing(canvas){
       ctx.beginPath();ctx.ellipse(x,y,r,r*.27,-.04,.19+i,5.95+i);ctx.stroke()
     }
     ctx.globalAlpha=1
+  }
+  const wakes=[]
+  function disturb(time,x,y,press=false){
+    if(!press&&wakes.length&&time-wakes.at(-1).born<.115)return
+    const flow=y<500?headwater:river
+    const hit=flow.project(x,y,press?36:15)
+    if(!hit)return
+    if(wakes.length>=10)wakes.shift()
+    wakes.push({...hit,born:time,press})
+    return hit
   }
   function water(time,env){
     const {night,gold,rain}=env
@@ -385,6 +425,16 @@ function createCrossing(canvas){
       if(h>.72)dot(light,x-s*.58,y+3.8,s*.45,.81)
     }
     ctx.globalAlpha=1
+    while(wakes.length&&time-wakes[0].born>1.55)wakes.shift()
+    for(const wave of wakes){
+      const {t,w,width,point,press}=wave
+      const age=(time-wave.born)/(press?1.55:.97)
+      if(age<0||age>=1)continue
+      const [x,y]=point(t+age*(point===headwater ? .019 : .034),w)
+      const size=clamp(width*.38,9,press?91:48)
+      ring(x,y+1.6,size,age,'#194355',press ? .67 : .4)
+      ring(x,y-1.2,size,age,'#fff9db',press?1:.83)
+    }
     if(rain>.28){
       for(const [p,w,j] of landing){
         const t=.25+p*.62,[x,y]=river(t,.07+w*.86)
@@ -407,17 +457,17 @@ function createCrossing(canvas){
     ctx.globalAlpha=1
   }
   const boats=[]
-  function boat(age,time,w,accent){
+  function boat(age,time,w,accent,start=.294){
     const f=age/11.7
-    if(f>=1||f<0)return
-    const t=.294+f*.624
+    const t=start+f*.624
+    if(t>=.918||f<0)return
     const lane=w+.026*sin(22*t)+.019*cos(14*t)
     const [x,y]=river(t,lane), [aheadX,aheadY]=river(t+.012,lane)
     const scale=(.56+1.12*t)*(.84+.16*ease(age/.62))
     const roll=.054*sin(time*4+lane*12)+.22*atan2(aheadY-y,Math.abs(aheadX-x)+13)*Math.tanh((aheadX-x)*.3)
     if(age<1.3)ring(x,y,54,age/1.3,'#fff9db',.8)
     ctx.save()
-    const opacity=ease(age/.26)*ease((1-f)*6)
+    const opacity=ease(age/.26)*ease((.918-t)*9.62)
     ctx.globalAlpha=opacity
     for(const sign of [-1,1]){
       const v=[]
@@ -446,7 +496,7 @@ function createCrossing(canvas){
   function paint(elapsed,sky,tilt=0,index=0,air=null){
     actorIndex=index
     const {rain}=sky
-    while(boats.length&&elapsed-boats[0].born>11.7)boats.shift()
+    while(boats.length&&elapsed-boats[0].born>15.1)boats.shift()
     const phase=elapsed+3.70,clock=phase+.35*sin(phase*tau/T)
     const t=wrap(clock,T),dir=wrap(clock,2*T)<T?1:-1
     ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
@@ -457,7 +507,7 @@ function createCrossing(canvas){
     ctx.lineJoin=ctx.lineCap='round'
     water(elapsed,sky);birds(elapsed,sky)
     boat(wrap(elapsed+4,29.8),elapsed,.42,false)
-    for(const item of boats)boat(elapsed-item.born,elapsed,item.w,true)
+    for(const item of boats)boat(elapsed-item.born,elapsed,item.w,true,item.start)
     const a=skeleton(t,dir,true),b=skeleton(t,-dir,false)
     drawActor(a,clock);drawActor(b,clock)
     const breeze=tilt+(sin(elapsed*1.7)*.11+.075*cos(elapsed*3))*rain
@@ -480,10 +530,14 @@ function createCrossing(canvas){
         ctx.globalAlpha=1
       }
     }
+    // The sheet comes to rest in one hand and leaves from that same
+    // person's hand in the next pass. Positive values denote the west bank.
+    return t>=receive?-dir:t<liftOff?dir:0
   }
-  function launch(elapsed,w){
+  function launch(elapsed,w,hit){
     if(boats.length>=4)boats.shift()
-    boats.push({born:elapsed,w})
+    const nearby=hit?.point===river
+    boats.push({born:elapsed,w:nearby?hit.w:w,start:nearby?clamp(hit.t,.12,.53):.294})
   }
-  return {paint,launch}
+  return {paint,launch,disturb}
 }

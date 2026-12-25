@@ -61,7 +61,7 @@ time,.num,.pager,small{font-variant-numeric:tabular-nums}
 .intro h1 span:first-child{margin-right:-.32em}
 .intro h1 em{display:inline-block}
 #hook{font:520 clamp(17px,1.7cqw,23px)/1.58 var(--serif);letter-spacing:.025em;margin-top:.63em;color:var(--dim);text-wrap:balance}
-.stage{position:relative;z-index:1;height:45.5cqw;margin-top:-4.6cqw}
+.stage{touch-action:pan-y pinch-zoom;position:relative;z-index:1;height:45.5cqw;margin-top:-4.6cqw}
 .painting{position:absolute;inset:0;overflow:hidden;pointer-events:none;
   mask-image:linear-gradient(transparent,#000 23%,#000 74%,transparent 99%),linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent),radial-gradient(40% 44% at 0 100%,transparent 54%,#000),radial-gradient(40% 44% at 100% 100%,transparent 54%,#000);
   mask-composite:intersect
@@ -126,6 +126,7 @@ h1,h2,h3,.following strong,.row strong,.tile strong,.result strong,.spoken,.ques
 .head h1,.portrait h1{font-size:clamp(36px,4.4vw,58px);line-height:1.35;text-wrap:balance}
 .head p,.portrait p:not(.spoken){font-size:clamp(17px,1.45vw,20px);line-height:1.9;color:var(--copy);margin-top:17px;max-width:39em}
 .head p{text-wrap:pretty}
+.row-main strong,.question p,.see-bank,.following strong{text-wrap:balance}
 .column .head h1{font-size:clamp(32px,3.8vw,49px)}
 .section{margin-top:clamp(46px,6.4vw,84px)}
 .section-head,.tools,.following,.result,.saved-item,.row,.export,.resources,.query,.source figcaption{display:flex;align-items:center;justify-content:space-between;gap:18px}
@@ -207,7 +208,7 @@ h1,h2,h3,.following strong,.row strong,.tile strong,.result strong,.spoken,.ques
 .fold h3:first-child{margin-top:0}
 .fold p{font-size:16px;line-height:1.86}
 .fold p.meta{font-size:14px;color:var(--dim)}
-/* Album pages share the same seven plates as the banks. */
+/* Album pages share the same plates as the banks. */
 .portraits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(18px,3vw,38px);padding-top:19px}
 .tile{display:flex;min-width:0;flex-direction:column;align-items:center;text-align:center}
 .tile .face{max-width:212px;margin-bottom:8px}
@@ -481,3 +482,48 @@ dialog::backdrop{background:#0b1f2ed9}
 }
 @media(max-width:640px){.tabs a.current-notes{min-width:29px}.tabs:has(.current-notes){gap:8px}}
 @media(max-width:355px){.tabs a.current-notes{display:none}}
+
+/* Navigation from the main site and the anonymous album. */
+@media(prefers-reduced-motion:no-preference){
+  @view-transition{navigation:auto}
+  ::view-transition-group(root){animation-duration:.32s}
+  .island b,.island .say{transition:color .52s ease}
+  .island.received b{color:var(--tone)}
+  .island.received .say{color:var(--ink)}
+  .island.received .face::before{transform:translateY(-2px) scale(1.035)}
+  .portrait>.face::before{animation:soak .62s ease-out both}
+  @keyframes soak{from{opacity:.48}to{opacity:1}}
+}
+.album{display:flex;align-items:center;gap:clamp(24px,3vw,42px);margin-top:16px}
+.album a{min-height:44px;display:inline-flex;align-items:center;gap:7px;color:var(--dim);font-size:16px}
+.album small{font-size:14px;font-variant-numeric:tabular-nums}
+.album [aria-current],.album a:hover{color:var(--red);box-shadow:inset 0 -2px var(--red)}
+.album+.people-chapter{margin-top:16px}
+.drawing .portrait .context{font-size:16px;margin-top:1.4em;line-height:1.86}
+.context b,.sketch-question>span{font:500 14px/1.7 var(--sans);color:var(--red);margin-right:.95em;letter-spacing:.06em}
+.sketch-question{border-top:1px solid var(--line);margin-top:28px;padding-top:18px}
+.sketch-question .spoken{margin-top:6px}
+.see-bank,.see-bank>span{display:flex;align-items:center}
+.see-bank{gap:11px;margin-top:30px;color:var(--blue);width:min(420px,100%)}
+.see-bank>span{flex:0 1 60%;max-width:256px}
+.see-bank .face{width:28%}
+.see-bank .face+.face{margin-left:-4%}
+.see-bank b{font-weight:500;white-space:nowrap}
+.see-bank:hover{color:var(--red)}
+@media(min-width:382px) and (max-width:640px){
+  .tabs .mug{display:flex;min-width:32px}
+}
+@media(max-width:640px){
+  .people-chapter .section-head h2{font-size:clamp(20px,5.15vw,24px);text-wrap:balance}
+  .people-chapter .section-head{display:flex;align-items:baseline}
+  .people-chapter .portraits{padding-top:12px}
+  .note .head h1{font-size:clamp(29px,7.8vw,41px)}
+  .drawing .portrait .context{font-size:15px}
+  .drawing .portrait .more{margin-top:12px}
+  .sketch-question{margin-top:21px;padding-top:14px}
+  .album{gap:24px}
+  .album a{font-size:15px;gap:5px}
+  .see-bank{font-size:15px;gap:7px}
+}
+@media(max-width:359px){.album{gap:17px}}
+.ink-link{color:var(--blue);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}

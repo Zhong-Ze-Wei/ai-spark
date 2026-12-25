@@ -2,9 +2,14 @@
 ;(() => {
   'use strict'
   const $=id=>document.getElementById(id)
+  // The document streams the rest of the pictures after this script.
+  document.addEventListener('DOMContentLoaded',()=>{
+    const album=$('portrait-plates')
+    if(album){document.head.append(album.content);album.remove()}
+  },{once:true})
   const data=JSON.parse($('edition').textContent)
   const {TOPICS,PEOPLE,DEBATES,PRACTICES,DOMAINS,TIMELINE,GLOSSARY,OPEN_QUESTIONS,
-    SHARED_RESOURCES,MODELS_RADAR,banks,notes,recent,rhythm,stories}=data
+    SHARED_RESOURCES,MODELS_RADAR,banks:spoken,sketches,notes,recent,rhythm,stories}=data
   const cover=$('cover'),page=$('page'),root=document.documentElement
   const plain=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
   const two=n=>String(n).padStart(2,'0')
@@ -14,7 +19,9 @@
   const more=(route,label)=>to(route,plain(label)+' '+ico('right'),'more')
   const action=(name,label,icon,attr='',cls='')=>`<button type="button" class="${cls}" data-act="${name}" ${attr}>${icon?ico(icon):''}${plain(label)}</button>`
   const back=(route,label)=>to(route,ico('left')+' '+plain(label),'back')
+  const banks=[...spoken,...sketches]
   const voices=banks.flatMap((bank,g)=>bank.voices.map((v,i)=>({...v,g,i})))
+  const cameos=voices.slice(PEOPLE.length).map(v=>({...v,title:v.name,lead:v.cue,tag:'河边小像'}))
   const publicNames=new Map(PEOPLE.map(p=>[p.name,p.id]))
   const portraits=new Map(voices.map(v=>[v.id,v]))
   const entries=new Map()
@@ -35,6 +42,7 @@
   index(stories,'讨论','story')
   index(TOPICS,'专题','topic')
   index(PEOPLE,'群友','voice')
+  index(cameos,'小像','sketch')
   index(PRACTICES,'实践','method')
   const entry=id=>entries.get(id)
   const face=id=>{
@@ -80,7 +88,7 @@
   }
   const menu=$('menu'),menuBtn=$('menu-toggle')
   function drawMenu(){
-    const links=[['overview','回到两岸'],['recent','近期手记',recent.items.length],['debates','讨论',stories.length],['people','群友',PEOPLE.length],['topics','专题',TOPICS.length],['practice','实践',PRACTICES.length],['skills','群友的工具'],['timeline','讨论编年'],['questions','未完的问题'],['shelf','资料架'],['saved','我的收藏',savedEntries().length],['about','关于观澜']]
+    const links=[['overview','回到两岸'],['recent','近期手记',recent.items.length],['debates','讨论',stories.length],['people','群友',voices.length],['topics','专题',TOPICS.length],['practice','实践',PRACTICES.length],['skills','群友的工具'],['timeline','讨论编年'],['questions','未完的问题'],['shelf','资料架'],['saved','我的收藏',savedEntries().length],['about','关于观澜']]
     const dark=root.classList.contains('dark')
     menu.innerHTML=`<div class="menu-links">${links.filter(([key])=>key!=='recent'||recent.items.length).map(([key,label,n])=>to(key,label+(n?`<small>${n}</small>`:''))).join('')}</div>
       <div class="menu-end">${out('https://www.zz-home.site/','ZZ Home')}${action('theme',dark?'浅色模式':'深色模式',dark?'sun':'moon')}</div>`
@@ -132,8 +140,10 @@
       {opacity:1,transform:'translateY(0) rotate(0)'}
     ],{duration:420,easing:'cubic-bezier(.18,.69,.31,1)'})
     $('launch').setAttribute('aria-expanded','true')
+    const caption=p.ask?plain(p.ask):`“${plain(p.line)}”`
+    const source=p.ask?'编者提问':`<time>${shortDate(p.selected.time.slice(0,10))}</time>`
     letter.innerHTML=action('close-letter','','close','aria-label="收起纸条"','round')+
-      to(p.href,`“${plain(p.line)}”<span class="by">${face(p.id)}${shortName(p)} <time>${shortDate(p.selected.time.slice(0,10))}</time>${ico('right')}</span>`)
+      to(p.href,`${caption}<span class="by">${face(p.id)}${shortName(p)} ${source}${ico('right')}</span>`)
   }
   function showBank(id,actor,idx){
     const p=entry(banks[chapter].voices[idx].id)
@@ -141,17 +151,17 @@
     a.href='#'+p.href
     a.title=p.name+' · '+p.tag
     a.classList.toggle('is-long',['p_longnick','p_xunfeng','p_iceamericano','p_yourset','p_tianzhi','p_jiayue','p_recover'].includes(p.id))
-    a.setAttribute('aria-label',p.name+'，'+p.line+' 读原话')
-    a.innerHTML=face(p.id)+`<span class="who"><b><span>${shortName(p)}</span>${ico('right')}</b><span class="say">“${plain(p.line)}”</span></span>`
+    const text=p.ask?plain(p.ask):`“${plain(p.line)}”`
+    a.innerHTML=face(p.id)+`<span class="who"><b><span>${shortName(p)}</span>${ico('right')}</b><span class="say">${text}</span><span class="sr">${p.ask?'编者提问，打开小像':'打开原话'}</span></span>`
     $(actor).href=a.getAttribute('href')
-    $(actor).title='读'+p.name+'的原话'
+    $(actor).title=p.ask?'看小像 · '+p.name:'读'+p.name+'的原话'
   }
   function paintChapter(changed=false){
     const g=banks[chapter]
     const headline=$('issue')
     if(headline.textContent!==g.title||!scene){
       headline.innerHTML=setTitle(g.title)
-      $('hook').textContent=g.deck
+      $('hook').textContent=(g.read.startsWith('R')?'看画提问 · ':'')+g.deck
       const b=g.title.split('，')[1]||''
       const measure=s=>Array.from(s).reduce((n,c)=>n+(c.charCodeAt(0)>255?1:.5),0)
       headline.style.setProperty('--compact',String(Math.min(1,8.23/measure(b),8.23/measure(g.title.split('，')[0]+'，'))))
@@ -162,7 +172,7 @@
     scene?.dress(chapter*4+pair*2)
     $('number').textContent=two(chapter+1)+' / '+two(banks.length)
     $('readnow').href='#'+entry(g.read).href
-    $('readnow').innerHTML=(g.read.startsWith('D')?'读这场讨论':'读这个专题')+ico('right')
+    $('readnow').innerHTML=(g.read.startsWith('D')?'读这场讨论':g.read.startsWith('R')?'读这篇手记':'读这个专题')+ico('right')
     if(changed){reveal($('west'));reveal($('east'))}
     closeLetter(false);letterIndex=0
   }
@@ -170,16 +180,16 @@
     if(step){chapter=(chapter+step+banks.length)%banks.length;pair=0}
     else pair=1-pair
     paintChapter(true)
-    if(route.startsWith('bank/')){
+    if(route==='overview'||route.startsWith('bank/')){
       route='bank/'+(chapter+1)+'/'+(pair+1)
-      history.replaceState(null,'','#'+route)
+      try{history.replaceState(null,'','#'+route)}catch{}
     }
   }
   $('prev').addEventListener('click',()=>changeChapter(-1))
   $('next').addEventListener('click',()=>changeChapter(1))
   $('voices').addEventListener('click',()=>changeChapter(0))
 
-  const attribution='不同日期的发言按话题并列。人物由 AI 根据讨论内容绘制，画的是话题联想，不代表本人相貌。'
+  const attribution='引语选自公开整理版，不同日期的发言按话题并列。小像以物件代称群友，问题由编辑拟写。所有画像均为 AI 创作，样貌为虚构。'
   const section=(title,body,link='',cls='')=>`<section class="section ${cls}"><div class="section-head"><h2>${plain(title)}</h2>${link}</div>${body}</section>`
   const intro=(title,text='',tail='')=>`<header class="head"><h1 tabindex="-1">${plain(title)}</h1>${text?`<p>${plain(text)}</p>`:''}${tail}</header>`
   const disclosure=(title,html)=>`<details class="fold"><summary>${plain(title)}</summary><div>${html}</div></details>`
@@ -195,7 +205,7 @@
   const list=items=>`<div class="list">${items.map(item=>row(typeof item==='string'?item:item.id)).join('')}</div>`
   function tile(id){
     const p=entry(id)
-    return to(p.href,`${face(id)}<strong>${plain(p.name)} ${ico('right')}</strong><span class="sub">${plain(p.tag)}</span>`,'tile')
+    return to(p.href,`${face(id)}<strong>${plain(p.name)} ${ico('right')}</strong>${p.ask?'':`<span class="sub">${plain(p.tag)}</span>`}`,'tile')
   }
   const groupLine=ids=>`<div class="portraits">${ids.map(tile).join('')}</div>`
   function citing(q,withName=true){
@@ -214,12 +224,12 @@
   const openQuestion=ask=>`<aside class="question"><div>留给你</div><p>${plain(ask)}</p></aside>`
   const editionDate=()=>recent.through.replaceAll('-','.')
   function below(){
-    const current=recent.items.length?section('最近聊到',list(recent.items.slice(0,3)),more('recent','全部手记')):''
+    const current=recent.items.length?section('最近聊到',list(recent.featured),more('recent','全部手记')):''
     $('below').innerHTML=`${current}${section('换个问题',list(stories.slice(1,4)),more('debates','全部讨论'))}
       <section class="invitation">
         <div><h2>AI 时代最好的学习方式，<br>就是跟人聊<em>。</em></h2>
         <p>带一个真实问题来，也欢迎带一次失败来。</p>${more('about','关于观澜')}</div>
-        <a class="gather" href="#people" aria-label="认识画里的群友">${voices.slice(20,24).map(v=>face(v.id)).join('')}</a>
+        <a class="gather" href="#people" aria-label="认识画里的群友">${cameos.slice(12,16).map(v=>face(v.id)).join('')}</a>
       </section>
       <p class="meta">${attribution}</p>`
   }
@@ -228,8 +238,14 @@
   }
   const debatesPage=()=>indexPage('大家怎么想？','一件事，两种考虑。挑一个你也拿不准的问题。',list(stories))
   function peoplePage(){
-    return indexPage('两岸的人','从一句话，认识一位群友。'+attribution,banks.map((b,i)=>
-      section(b.title,groupLine(b.voices.map(v=>v.id)),more('bank/'+(i+1)+'/1','去河边'),'people-chapter')).join(''))
+    const options=[['people','全部',voices.length],['speakers','原话',PEOPLE.length],['sketches','小像',cameos.length]]
+    const filters=`<nav class="album" aria-label="画册分类">${options.map(([key,label,n])=>
+      `<a href="#${key}"${route===key?' aria-current="page"':''}>${label} <small>${n}</small></a>`).join('')}</nav>`
+    const groups=route==='speakers'?spoken:route==='sketches'?sketches:[...sketches,...spoken]
+    const heading=route==='speakers'?'从一句原话，认识一位群友。':route==='sketches'?'用一件小物代称一位群友。画面是想象，问题由编辑拟写。':'挑一幅小像，接一个问题。也可以直接去读群友的原话。'
+    return indexPage('两岸的人',heading,filters+groups.map(b=>
+      section(b.title,groupLine(b.voices.map(v=>v.id)),more('bank/'+(banks.indexOf(b)+1)+'/1','去河边'),'people-chapter')).join('')+
+      `<p class="meta">${attribution}</p>`)
   }
   function topicsPage(){
     return indexPage('按话题读','点开一个问题，先读导语，再听当时的人怎么说。',
@@ -238,7 +254,7 @@
   const practicesPage=()=>indexPage('拿一件小事试试','这些办法来自群友的工作现场。先从能撤回、能检查的那一步试起。',list(PRACTICES))
   function recentPage(){
     if(!recent.items.length)return indexPage('早期讨论','本期收录至 '+editionDate()+'。',list(stories))
-    return indexPage('最近聊到','记录整理至 '+editionDate()+'。这些手记按讨论重述，保留疑问，不给群友代写结论。',list(recent.items))
+    return indexPage('最近聊到','整理至 '+editionDate()+'。挑一件你也遇过的小事，看看别人怎么试的。',list(recent.items))
   }
   function reed(){
     return `<svg aria-hidden="true" class="reed" viewBox="0 0 80 320" preserveAspectRatio="none" fill="none">
@@ -267,6 +283,31 @@
     </article>`
   }
 
+  function sketchPage(p){
+    const g=banks[p.g],others=g.voices.map(v=>v.id).filter(k=>k!==p.id)
+    const number=cameos.findIndex(v=>v.id===p.id)+1
+    const path='bank/'+(p.g+1)+'/'+(Math.floor(p.i/2)+1)
+    return `<article class="profile drawing">
+      ${toolsBar(p,'sketches','全部小像')}
+      <div class="portrait">
+        ${face(p.id)}
+        <div>
+          <div class="kicker">河边小像 <i></i> ${two(number)} / ${cameos.length}</div>
+          <h1 tabindex="-1">${plain(p.name)}</h1>
+          <p>${plain(p.cue)}</p>
+          ${p.note?`<p class="context"><b>聊起过</b>${plain(p.note)}</p>`:''}
+          <div class="sketch-question"><span>看画提问</span><p class="spoken">${plain(p.ask)}</p></div>
+          ${more(path,'回到这幅画里')}
+        </div>
+      </div>
+      <p class="meta">用画里的物件代称一位群友。样貌为虚构，问题由编辑拟写，和下方手记的发言人没有对应关系。</p>
+      <div class="column">
+        ${section('翻一篇手记',list([g.read]))}
+        ${section('同一幅画里',groupLine(others),'','companions')}
+      </div>
+      ${nextTo(cameos,p.id,'幅小像')}
+    </article>`
+  }
   function voicePage(p){
     const g=banks[p.g],others=g.voices.map(v=>v.id).filter(k=>k!==p.id)
     const related=TOPICS.filter(t=>p.relatedTopics.includes(t.id)||t.quotes.some(q=>q.speaker===p.name))
@@ -320,13 +361,15 @@
     </article>`
   }
   function recentArticle(q){
+    const at=banks.findIndex(b=>b.read===q.id)
     return `<article class="column note">
       ${toolsBar(q,'recent','近期手记')}
       <div class="kicker">观澜手记 <i></i> ${plain(q.date)}</div>
       ${intro(q.title,q.lead)}
       <div class="prose">${q.paragraphs.map(text=>`<p>${plain(text)}</p>`).join('')}</div>
-      <p class="meta">据群聊匿名整理。这里保留讨论的来回，未逐字引用。</p>
+      <p class="meta">据群聊匿名整理。文末问题由编辑提出。</p>
       ${openQuestion(q.ask)}
+      ${at>=0?`<a class="see-bank" href="#bank/${at+1}/1"><span>${banks[at].voices.map(v=>face(v.id)).join('')}</span><b>去河边看画</b>${ico('right')}</a>`:''}
       ${q.more.length?section('接着读',list(q.more)):''}
       ${nextTo(recent.items,q.id,'篇手记')}
     </article>`
@@ -339,13 +382,14 @@
       ${intro('AI 时代最好的学习方式，就是跟人聊。')}
       <div class="prose">
         <p>修一个 bug，要不要每行代码都看？换个 AI，昨天做了一半的活怎么接？带着手头的事来，总有人也在这里卡过。</p>
-        <p>有时，比一套完整的办法更有用的，是有人接了一句，自己试过，没成。于是大家把两次尝试摊开，找找从哪一步开始不同。</p>
-        <p>2026 年 7 月 12 日，AI Sparks 开始聊天。9 月 17 日，大家选了「观澜」这个中文名，取自《孟子》的“观水有术，必观其澜”。从眼前的一朵浪花，看看水往哪儿流。</p>
+        <p>有人试过，没成。另一个人用差不多的办法，偏偏做成了。把两次尝试摊开，看看从哪一步开始不同，再亲手试一遍。</p>
+        <p>能读到的记录从 2026 年 7 月 12 日开始。9 月 17 日，大家投票选了「观澜」这个中文名，取自《孟子》的“观水有术，必观其澜”。从手头一件小事的变化，看看往后的日子会有什么不同。</p>
+        <p>七八月，群里在聊要不要存提示词模板。到了秋天，已经有人带着播客摘要和产品界面来，请别人挑毛病。十二月，新的烦恼是，${to('recent/R05','几个助手一起交稿，自己却看不过来了。','ink-link')}</p>
         <p>带一个真实问题来，也欢迎带一次失败来。</p>
       </div>
       ${action('poster','看最初的主题画','out','','more')}
       ${section('这里怎样整理',`<div class="prose">
-        <p>${recent.items.length?'近期手记整理至 '+editionDate()+'，只保留问题、做法和分歧。':''}专题和人物摘自截至 2026 年 11 月 16 日的公开版。每段原话都留了日期，方便看清这句话是什么时候说的。</p>
+        <p>${recent.items.length?'近期手记整理至 '+editionDate()+'，只保留问题、做法和分歧。':''}专题和具名引语取自 2026 年 11 月 16 日的公开版。每段原话都留了日期，方便看清这句话是什么时候说的。</p>
         <p>${attribution} 今天的判断也可能和当时不同。画面上的引语截自旧版公开原话，可以点进人物页核对上下文。</p>
         <p>不公开整份聊天记录或私人备注。浏览、搜索和收藏都在你的设备上完成，收藏只保存在当前浏览器。</p>
         <p>如果一段话需要更正或撤下，请私下联系群主，附上页面链接和所在段落。一般勘误也可通过 ${out(repo+'ai-spark/issues','项目反馈')} 提交，请勿在公开页面留下隐私。</p>
@@ -373,21 +417,30 @@
   }
 
   function charts(){
-    const bars=(key,label)=>`<div class="bars">${rhythm[key].map((value,i)=>`<div><span>${label(i)}</span><span><i style="width:${value/Math.max(...rhythm[key])*100}%"></i></span><b>${value.toLocaleString('en')}</b></div>`).join('')}</div>`
+    const bars=(key,label,series=rhythm.current)=>{
+      const values=series[key],peak=Math.max(...values)
+      return `<div class="bars">${values.map((v,i)=>`<div><span>${label(i)}</span><span><i style="width:${v/peak*100}%"></i></span><b>${v.toLocaleString('en')}</b></div>`).join('')}</div>`
+    }
+    const month=i=>(i+7)+' 月',hour=i=>two(i)+':00'
     const week=i=>{const d=new Date(Date.UTC(2026,6,6+i*7));return two(d.getUTCMonth()+1)+'.'+two(d.getUTCDate())}
-    return `<p class="meta">2026.07.12 至 11.16 的旧版统计，共 19,500 条。7 月和 11 月只计入收录的日期。</p>
-      ${bars('month',i=>(i+7)+' 月')}
-      ${disclosure('每周的消息数',bars('week',week)+'<p class="meta">按周一起算。首周只收录 7 月 12 日，末周只收录 11 月 16 日。</p>')}
-      ${disclosure('一天里什么时候最热闹？','<p class="meta">旧版小时表合计 19,229 条，比周表和月表少 271 条，差额没有分摊。</p>'+bars('hour',i=>two(i)+':00'))}
+    const first=`<p>旧版截至 11 月 16 日，月表和周表共 19,500 条。小时表合计 19,229 条，少 271 条。同期未标明发言来源的系统事件也有 271 条。旧表是否排除了这些事件，尚未证实。</p>
+      <h3>原月表</h3>${bars('month',month,rhythm)}
+      <h3>原周表</h3>${bars('week',week,rhythm)}
+      <h3>原小时表</h3>${bars('hour',hour,rhythm)}`
+    return `<p class="meta">2026.07.12 至 12.26 凌晨，按北京时间统计。共 25,170 条记录，包含系统事件。七月和十二月只统计已收录的日期。</p>
+      ${bars('month',month)}
+      ${disclosure('每周聊了多少？',bars('week',week)+'<p class="meta">按周一标注。首周从 7 月 12 日开始有记录，末周统计到 12 月 26 日凌晨。</p>')}
+      ${disclosure('按小时看','<p>下午四点到五点，累计有 3,151 条记录。</p>'+bars('hour',hour))}
+      ${disclosure('旧版统计和口径差异',first)}
       ${disclosure('大家聊到过哪些工具？',`<table><caption>旧版关键词提及次数</caption><thead><tr><th>关键词</th><th>7−9 月</th><th>10−11 月</th></tr></thead><tbody>${rhythm.mentions.map(([name,a,b])=>`<tr><th scope="row">${plain(name)}</th><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>`)}
       ${disclosure('当时的工具使用感受','<p class="meta">以下为 11 月旧稿，反映的是当时的一些使用体验。</p>'+MODELS_RADAR.map(m=>`<h3>${plain(m.name)}</h3><p>${plain(m.pros)}</p><p>${plain(m.cons)}</p>`).join(''))}`
   }
   function timeline(){
     const logs=TIMELINE.map(item=>`<li><time>${shortDate(item.date)}</time>${disclosure(item.title,`<p>${plain(item.desc)}</p>`)}</li>`).join('')
-    return `<div class="column">${back('overview','两岸')}${intro('讨论编年','翻开早期的笔记，看看哪些疑问今天还在。')}
-      ${recent.items.length?section('后来又聊了什么',list(recent.items.slice(0,3)),more('recent','全部手记')):''}
-      ${section('从建群到十一月',`<p class="meta">2026 年 · 沿用当时的标题和记录</p><ol class="logs">${logs}</ol>`)}
-      ${section('那 128 天',charts())}</div>`
+    return `<div class="column">${back('overview','两岸')}${intro('讨论编年','从七月到十二月，大家聊过的事有些变了。')}
+      ${section('再往后',list(['R01','R05','R18']),more('recent','全部手记'))}
+      ${section('群里什么时候最热闹',charts())}
+      ${section('从七月到十一月',`<p class="meta">2026 年 · 沿用当时的标题。7 月 12 日是现存记录的第一天，建群日期未核实。</p><ol class="logs">${logs}</ol>`)}</div>`
   }
   function questions(){
     return indexPage('还想接着聊','这些问题留在了当时的笔记里。',`<ol class="prompts">${OPEN_QUESTIONS.map(item=>`<li><small>${plain(item.tag)}</small><p>${plain(item.q)}</p></li>`).join('')}</ol>`)
@@ -450,10 +503,10 @@
   }
 
   const routes={
-    debates:debatesPage,topics:topicsPage,people:peoplePage,practice:practicesPage,
+    debates:debatesPage,topics:topicsPage,people:peoplePage,speakers:peoplePage,sketches:peoplePage,practice:practicesPage,
     recent:recentPage,search:findPage,saved:savePage,shelf,skills,questions,timeline,about
   }
-  const articles={voice:voicePage,story:storyPage,topic:topicPage,method:methodPage,recent:recentArticle}
+  const articles={voice:voicePage,sketch:sketchPage,story:storyPage,topic:topicPage,method:methodPage,recent:recentArticle}
   function currentKey(){
     try{return decodeURIComponent(location.hash.slice(1))||'overview'}catch{return 'overview'}
   }
@@ -477,18 +530,17 @@
     if(poster.open)poster.close()
     if(!menu.hidden)toggleMenu(false)
     closeLetter(false)
-    const atHome=key==='overview'||/^bank\/[1-7]\/[12]$/.test(key)
+    const atHome=key==='overview'||(/^bank\/[1-9]\d?\/[12]$/.test(key)&&Number(id)<=banks.length)
     cover.hidden=!atHome
     page.hidden=atHome
     for(const link of document.querySelectorAll('.tabs a')){
-      if(link.hash.slice(1)===key)link.setAttribute('aria-current','page')
+      if(link.hash.slice(1)===key||(link.hash==='#people'&&['sketches','speakers','sketch','voice'].includes(kind))||(link.hash==='#recent'&&kind==='recent'))link.setAttribute('aria-current','page')
       else link.removeAttribute('aria-current')
     }
     if(atHome){
       page.replaceChildren()
-      if(kind==='bank'){
-        chapter=Number(id)-1;pair=Number(side)-1
-      }
+      chapter=kind==='bank'?Number(id)-1:0
+      pair=kind==='bank'?Number(side)-1:0
       paintChapter(!first&&previous!==key)
       document.title='观澜 · AI Sparks'
     }else{
@@ -551,6 +603,12 @@
       }
     }
   })
+  // Only ZZ Home and this edition share the entry transition. Preserve
+  // ordinary navigation when following links to pre-existing archive pages.
+  window.addEventListener('pageswap',e=>{
+    if(!e.viewTransition||!e.activation?.entry.url)return
+    if(new URL(e.activation.entry.url).pathname!=='/')e.viewTransition.skipTransition()
+  })
   window.addEventListener('hashchange',()=>navigate())
   window.addEventListener('storage',e=>{
     if(e.key==='aispark_saved_v2'||e.key===null){
@@ -564,6 +622,6 @@
   if(root.classList.contains('dark'))document.querySelector('meta[name="theme-color"]').content='#152028'
   below()
   navigate(true)
-  scene=animateCrossing(letter)
+  scene=animateCrossing(letter,changeChapter)
   scene?.dress(chapter*4+pair*2)
 })()

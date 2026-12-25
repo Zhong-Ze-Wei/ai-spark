@@ -1,4 +1,4 @@
-function animateCrossing(onLetter){
+function animateCrossing(onLetter,onTurn){
   const byId=id=>document.getElementById(id),face=byId('cover')
   const W=1536,T=7.8,min=Math.min,max=Math.max
   const mix=(a,b,t)=>a+(b-a)*t,wrap=(n,m)=>n%m
@@ -21,6 +21,8 @@ function animateCrossing(onLetter){
   let period=1000/60,due=0
   let paused=reduce.matches,elapsed=0,frame=0,visible=true,then=null,tilt=0,goal=0
   let season=reduce.matches?2*turn+4:0,seeking=null,lastHour=-1,lastDial=-1
+  let held=0
+  const west=byId('west'),east=byId('east')
   function render(){
     const progress=wrap(season/turn,4),i=Math.floor(progress)
     const w=ease((progress-i-.71)/.29)
@@ -40,7 +42,12 @@ function animateCrossing(onLetter){
       dial.style.strokeDashoffset=String(100-offset)
       lastDial=offset
     }
-    crossing.paint(elapsed,sky,tilt,actorIndex,drawAtmosphere)
+    const hand=crossing.paint(elapsed,sky,tilt,actorIndex,drawAtmosphere)
+    if(held!==hand){
+      held=hand
+      west?.classList.toggle('received',hand===1)
+      east?.classList.toggle('received',hand===-1)
+    }
   }
   function active(){return visible&&!face.hidden&&!document.hidden&&!paused}
   function tick(now){
@@ -91,11 +98,13 @@ function animateCrossing(onLetter){
     if(paused||reduce.matches){season=next;seeking=null;render()}
     else seeking={age:0,from:season,to:next}
   })
+  function ripple(e,press,box=canvas.getBoundingClientRect()){
+    const scale=W/max(1,box.width)
+    return crossing.disturb(elapsed,(e.clientX-box.left)*scale,(e.clientY-box.top)*scale,press)
+  }
   launch.addEventListener('click',e=>{
-    const box=canvas.getBoundingClientRect()
-    let lane=e.detail?(e.clientX-box.left)/box.width:.54
-    lane=clamp(.5+(lane-.54)*1.9,.18,.79)
-    crossing.launch(elapsed-(paused?2.3:.08),lane)
+    const hit=e.detail&&!paused?ripple(e,true):null
+    crossing.launch(elapsed-(paused?2.3:.08),.5,hit)
     if(paused)render()
     onLetter()
   })
@@ -109,9 +118,35 @@ function animateCrossing(onLetter){
   }
   if('ResizeObserver' in window)new ResizeObserver(fit).observe(canvas)
   else window.addEventListener('resize',fit)
+  let swipe,justSwiped=false
+  // A long swipe may begin over a drawn figure or the water button.
+  // Do not also open that person's page on the synthetic click at release.
+  stage.addEventListener('click',e=>{
+    if(!justSwiped||!e.detail)return
+    justSwiped=false
+    e.preventDefault();e.stopPropagation()
+  },true)
+  stage.addEventListener('pointerdown',e=>{
+    swipe=null;justSwiped=false
+    if(!e.isPrimary||e.target.closest('.weather'))return
+    if(e.pointerType==='touch'&&onTurn)swipe={x:e.clientX,y:e.clientY,id:e.pointerId}
+    if(!paused&&!reduce.matches)ripple(e,true)
+  },{passive:true})
+  stage.addEventListener('pointercancel',()=>{swipe=null})
+  stage.addEventListener('pointerup',e=>{
+    if(swipe?.id!==e.pointerId)return
+    const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y
+    swipe=null
+    if(Math.abs(dx)>max(44,Math.abs(dy)*1.9,stage.clientWidth*.11)){
+      justSwiped=true
+      onTurn(dx<0?1:-1)
+    }
+  },{passive:true})
   stage.addEventListener('pointermove',e=>{
-    if(paused||reduce.matches||e.pointerType!=='mouse')return
+    if(paused||reduce.matches||!visible)return
     const rect=canvas.getBoundingClientRect()
+    ripple(e,false,rect)
+    if(e.pointerType!=='mouse')return
     goal=clamp((.44-(e.clientY-rect.top)/max(1,rect.height))*1.15,-.28,.28)
   },{passive:true})
   stage.addEventListener('pointerleave',()=>{goal=0})

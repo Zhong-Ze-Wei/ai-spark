@@ -8,6 +8,8 @@ const root = path.resolve(__dirname, '..');
 const edition = require('../src/edition.json');
 const banks = require('../src/banks.json');
 const recent = require('../src/recent.json');
+const sketches = require('../src/sketches.json');
+const objects = sketches.flatMap(g=>g.voices);
 async function contextFor(browser, options={}) {
   const context = await browser.newContext(options);
   if (process.argv[2]) return context;
@@ -46,21 +48,39 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   await page.keyboard.press('Escape');
   assert(await page.locator('#letter').isHidden());
   const portraits=new Set();
-  for(const [i,g] of banks.entries()){
+  for(const [i,g] of [...banks,...sketches].entries()){
     assert.equal(await page.locator('#issue').textContent(),g.title);
     for(let pair=0;pair<2;pair++){
       for(const [j,selector] of ['#west','#east'].entries()){
         const p=g.voices[pair*2+j];
-        assert.equal(await page.locator(selector).getAttribute('href'),'#voice/'+p.id);
-        assert((await page.locator(selector).innerText()).includes(p.line));
+        assert.equal(await page.locator(selector).getAttribute('href'),(p.ask?'#sketch/':'#voice/')+p.id);
+        assert((await page.locator(selector).innerText()).includes(p.line||p.ask));
+        if(p.ask)assert(!(await page.locator(selector).innerText()).includes('“'));
         portraits.add(p.id);
       }
       await page.locator('#voices').click();
     }
-    assert.equal(await page.locator('#number').innerText(),String(i+1).padStart(2,'0')+' / 07');
+    assert.equal(await page.locator('#number').innerText(),String(i+1).padStart(2,'0')+' / '+(banks.length+sketches.length));
     await page.locator('#next').click();
   }
-  assert.equal(portraits.size,edition.PEOPLE.length);
+  assert.equal(portraits.size,edition.PEOPLE.length+objects.length);
+  assert(page.url().endsWith('#bank/1/1'));
+  // The water delivers every published voice and every editorial prompt.
+  const letters=await page.evaluate(()=>{
+    const picks=[];
+    for(let i=0;i<48;i++){
+      document.getElementById('launch').click();
+      const a=document.querySelector('#letter a');
+      picks.push([a.hash,a.textContent]);
+    }
+    document.querySelector('[data-act="close-letter"]').click();
+    return picks;
+  });
+  assert.equal(new Set(letters.map(([link])=>link)).size,portraits.size);
+  for(const [link,text] of letters){
+    assert(portraits.has(link.split('/')[1]));
+    if(link.startsWith('#sketch/'))assert(text.includes('编者提问')&&!text.includes('“'));
+  }
   await page.locator('#west').click();
   await page.locator('.portrait').waitFor();
   await page.locator('[data-act="save"]').click();
@@ -100,14 +120,73 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   await page.keyboard.press('Escape');
   assert(await page.locator('#poster').isHidden());
 
-  for(const [path,items] of Object.entries({voice:edition.PEOPLE,topic:edition.TOPICS,story:edition.DEBATES,method:edition.PRACTICES,recent:recent.items})){
+  for(const [path,items] of Object.entries({voice:edition.PEOPLE,sketch:objects,topic:edition.TOPICS,story:edition.DEBATES,method:edition.PRACTICES,recent:recent.items})){
     for(const item of items){
       await page.goto(base+'#'+path+'/'+item.id);
       await page.locator('article [data-act="save"][data-id="'+item.id+'"]').waitFor();
       assert.equal(await page.locator('h1:visible').count(),1);
+      if(path==='sketch'){
+        assert.equal(await page.locator('article blockquote').count(),0);
+        assert.equal(await page.locator('.drawing h1').textContent(),item.name);
+        assert.equal(await page.locator('.sketch-question .spoken').innerText(),item.ask);
+      }
       if(item.quotes) assert.deepEqual(await page.locator('article blockquote').allTextContents(),item.quotes.map(q=>q.text));
     }
   }
+
+  for(const [key,n] of [['people',48],['speakers',28],['sketches',20]]){
+    await page.goto(base+'#'+key);
+    await page.locator('.album a[aria-current="page"][href="#'+key+'"]').waitFor();
+    assert.equal(await page.locator('.people-chapter .tile').count(),n);
+    const pictures=await page.locator('.people-chapter .face').evaluateAll(nodes=>
+      nodes.filter(el=>getComputedStyle(el,'::before').backgroundImage.startsWith('url("data:image/webp')).length);
+    assert.equal(pictures,n);
+  }
+  for(const [i,s] of sketches.entries()){
+    await page.goto(base+'#recent/'+s.read);
+    await page.locator('.see-bank').click();
+    await page.locator('#cover').waitFor();
+    assert.equal(await page.locator('#issue').innerText().then(t=>t.replaceAll('\n','')),s.title);
+    assert(page.url().endsWith('#bank/'+(banks.length+i+1)+'/1'));
+    await page.locator('#voices').click();
+    await page.reload();
+    assert.equal(await page.locator('#east').getAttribute('href'),'#sketch/'+s.voices[3].id);
+    await page.locator('#actor-e').click();
+    await page.locator('.drawing .portrait .more').click();
+    await page.locator('#readnow').click();
+    await page.locator('article.note').waitFor();
+    assert(page.url().endsWith('#recent/'+s.read));
+  }
+  await page.goto(base+'#overview');
+  assert.equal(await page.locator('#number').textContent(),'01 / 12');
+  await page.goto(base+'#timeline');
+  const totals=await page.locator('.bars').evaluateAll(bars=>bars.map(bar=>
+    [...bar.querySelectorAll('b')].reduce((total,node)=>total+Number(node.textContent.replaceAll(',','')),0)));
+  assert.deepEqual(totals,[25170,25170,25170,19500,19500,19229]);
+
+  const touchContext=await contextFor(browser,{viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  const mobile=await touchContext.newPage();
+  mobile.on('pageerror',e=>errors.push(String(e)));
+  await mobile.goto(base);
+  await mobile.evaluate(()=>document.fonts.ready);
+  const input=await touchContext.newCDPSession(mobile);
+  const stage=await mobile.locator('.stage').boundingBox();
+  const swipe=async (x,y,dx,dy)=>{
+    const at=t=>[{x:stage.x+(x+dx*t)*stage.width,y:stage.y+(y+dy*t)*stage.height,id:1}];
+    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:at(0)});
+    for(let i=1;i<=8;i++)await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:at(i/8)});
+    await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  assert.equal(await mobile.locator('#play').getAttribute('data-state'),'paused');
+  await swipe(.67,.32,-.49,.03);
+  await mobile.waitForURL(base+'#bank/2/1');
+  await swipe(.24,.28,.47,-.02);
+  await mobile.waitForURL(base+'#bank/1/1');
+  await mobile.locator('#cover').waitFor();
+  await swipe(.64,.41,.01,-.78);
+  await mobile.waitForFunction(()=>scrollY>50);
+  assert.equal(await mobile.locator('#number').textContent(),'01 / 12');
+  await touchContext.close();
 
   for (const topic of data.topics) {
     const response = await page.goto(base + 'topics/' + topic.id + '/');
@@ -143,7 +222,7 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
 
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const route of ['', '#story/D02','#people','#topic/T05','#voice/p_longnick','#shelf','#about','#skills','#timeline','#saved','#search','topics/', 'categories/workflow/', 'topics/t19/', 'topics/t16/analysis/', 'people/p01/', 'sources/s80/', 'skills/', 'community/', 'practice/', 'search/?q=AI']) {
+    for (const route of ['', '#story/D02','#people','#bank/10/2','#sketches','#sketch/s_marble','#recent/R01','#topic/T05','#voice/p_longnick','#shelf','#about','#skills','#timeline','#saved','#search','topics/', 'categories/workflow/', 'topics/t19/', 'topics/t16/analysis/', 'people/p01/', 'sources/s80/', 'skills/', 'community/', 'practice/', 'search/?q=AI']) {
       await page.goto(base + route);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
       assert.equal(overflow, false, `${width}px overflow: ${route}`);
@@ -163,11 +242,12 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   const noJsContext = await contextFor(browser, { javaScriptEnabled:false });
   const noJsPage = await noJsContext.newPage();
   await noJsPage.goto(base);
-  assert.equal(await noJsPage.locator('noscript article').count(),14);
+  assert.equal(await noJsPage.locator('noscript article').count(),14+recent.items.length);
+  assert.equal(await noJsPage.locator('noscript [id^="sketch/"]').count(),objects.length);
   await noJsPage.goto(base + 'topics/t19/analysis/');
   assert((await noJsPage.locator('main').innerText()).includes('写代码省下的时间'));
   await noJsContext.close();
   assert.deepEqual(errors, []);
   await browser.close();
-  console.log('PASS: 28 portraits, all articles, weather, saved export, 38 archived topics, reading/source navigation, search, legacy links, saved items, copy, themes, mobile widths, QR expiry, and no-JS reading.');
+  console.log('PASS: 48 portraits and notes on the water, all articles, weather, saved export, 38 archived topics, reading/source navigation, search, legacy links, saved items, copy, themes, mobile widths, QR expiry, and no-JS reading.');
 })().catch(error => { console.error(error); process.exit(1); });
