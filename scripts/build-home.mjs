@@ -1,17 +1,21 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
+import { readingData, publicEdition } from './reading-data.mjs'
 
 const file = name => new URL('../src/' + name, import.meta.url)
 const read = name => readFile(file(name), 'utf8')
 const load = async name => JSON.parse(await read(name + '.json'))
-const edition = await load('edition')
+const source = await load('edition')
 const banks = await load('banks')
 const sketches = await load('sketches')
 const stories = await load('shorts')
 const notes = await load('notes')
 const recent = await load('recent')
 const rhythm = await load('rhythm')
-const { PEOPLE, TOPICS, PRACTICES, DEBATES } = edition
+const book = await readingData(source, recent, stories, notes, banks)
+const edition = publicEdition(source, book, stories, notes, banks)
+const { DEBATES } = source
+const { PEOPLE, TOPICS, PRACTICES } = edition
 const names = new Set(PEOPLE.map(p => p.name))
 const ids = new Set()
 for (const entry of [...PEOPLE, ...TOPICS, ...DEBATES, ...PRACTICES, ...recent.items]) {
@@ -27,10 +31,11 @@ for (const group of sketches) {
   assert.equal(group.voices.length, 4)
   assert(recent.items.some(n => n.id === group.read))
   for (const v of group.voices) {
-    assert.deepEqual(Object.keys(v).sort(), ['ask', 'cue', 'id', 'name', 'note'])
+    assert.deepEqual(Object.keys(v).sort(), ['article', 'ask', 'cue', 'id', 'name', 'note', 'tag', 'tip'])
     assert.match(v.id, /^s_[a-z]+$/)
     assert(!ids.has(v.id) && !names.has(v.name))
     assert(v.name && v.ask.endsWith('？') && v.cue && typeof v.note === 'string')
+    assert(v.tag && (v.note ? v.tip && book.lessons[v.article] : !v.tip && !v.article))
     ids.add(v.id)
     names.add(v.name)
   }
@@ -41,7 +46,7 @@ for (const group of banks) {
   assert.equal(group.voices.length, 4)
   for (const voice of group.voices) {
     const p = PEOPLE.find(p => p.id === voice.id)
-    assert(p?.quotes.some(q => q.text.includes(voice.line)), 'Unmatched excerpt ' + voice.id)
+    assert(p && (voice.key ? p.quotes.some(q => q.text.includes(voice.line)) : !p.quotes.length), 'Unmatched excerpt ' + voice.id)
     assert(!contributors.has(voice.id))
     contributors.add(voice.id)
   }
@@ -84,37 +89,71 @@ const assets = '@font-face{font-family:Lan;src:url(' + await asset('serif.woff2'
 // Stream the remaining album after the cover and the interactive reader.
 // All images stay inside the offline file. The first painting needn't wait.
 const rest = ':root{' + plates.slice(1).map((url,i) => '--face-' + (i + 1) + ':url(' + url + ')').join(';') + '}'
-const data = { ...edition, banks, sketches, notes, recent, rhythm, stories, poster: await asset('poster.webp') }
-const js = (await Promise.all(['atmosphere.js', 'crossing.js', 'river.js', 'reader.js'].map(read))).join('\n;\n')
+const data = { ...edition, ...book, banks, sketches, notes, recent, rhythm, stories, poster: await asset('poster.webp') }
+const js = (await Promise.all(['atmosphere.js', 'crossing.js', 'river.js', 'experiments.js', 'reading.js', 'reader.js'].map(read))).join('\n;\n')
 assert(!/<\/script/i.test(js))
-// A linear edition of the opening scene is still readable without scripting.
+// Readers without JS get the same conclusions, attribution, worked examples
+// and source links. The earlier notes have their own anchors below the lessons.
 const escape = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function sourceRows(id,l){
+  const keys=id==='R05'?book.issue.records.map(key=>({key})):l.quotes
+  const items=keys.map(({key,cut})=>({...book.citations[key],cut,key})).sort((a,b)=>a.time.localeCompare(b.time))
+  return items.map(v=>{
+    const text=v.origin==='archive'&&v.cut?v.cut:v.excerpt||v.text
+    const name=v.origin==='archive'?`<a href="${v.route}">${escape(v.speaker)} · ${v.key}</a>`:escape(v.speaker)
+    return `<p>${v.time} ${name} · “${escape(text)}”${v.context?' · '+escape(v.context):''}</p>`
+  }).join('')
+}
+const href=id=>({R:'recent',D:'story',T:'topic'})[id[0]]+'/'+id
 const fallback = `<section class="wrap column">
   <h2 id="about">AI 时代最好的学习方式，就是跟人聊。</h2>
   <p>观澜整理了一群人亲手试过的办法。阅读这些摘录无需联网。动画和收藏需要 JavaScript。</p>
+  <h2 id="read">沿河读下去</h2>
+  <p>先读结论和编者举例，再看日期下的节选。不同日子的发言按同一话题编排，未必互为回复。甲乙丙丁只在各自的话题里有效。</p>
+  <ol>${book.issue.stops.map(s=>`<li><a href="#${href(s.id)}">${escape(s.label)} · ${escape(s.intro)}</a></li>`).join('')}</ol>
+  ${book.paths.map(path=>`<section id="path/${path.id}"><h2>${escape(path.title)}</h2>
+    ${path.ids.map(id=>{
+      const l=book.lessons[id]
+      const t=[...recent.items,...stories].find(q=>q.id===id)||notes[id]
+      return `<section class="plain-lesson" id="${href(id)}"><h3>${escape(id==='R05'?book.issue.title:t.title)}</h3>
+        <p><b>${escape(l.answer)}</b></p><p>${escape(l.scene)}</p>
+        <p>${escape(l.insight)}</p><p>举个例子 · ${l.example.map(escape).join(' ')}</p>
+        <p>${escape(l.limit)}</p><p>可以试试 · ${escape(l.kit)}</p>
+        ${id==='R05'?'<p>编者算例 · 三份稿子各写 10 分钟，各审 15 分钟。每写好一份就开审。一个助手挨着写，或三个助手同时写，都要到第 55 分钟才能审完。</p>':''}
+        <h4 id="${href(id)}/voices">群内选录</h4>${sourceRows(id,l)}
+        ${(book.exchanges[id==='R18'?'R05':id]?.items||[]).map(v=>`<p>${v.day} 群友${v.by} · ${v.text?'“'+escape(v.text)+'”':'转述 · '+escape(v.note)}</p>`).join('')}
+        <p>${(id==='R05'?book.issue.refs:l.refs).map(key=>`<a href="${escape(book.references[key][2])}">${escape(book.references[key][0])}</a>`).join(' · ')}</p></section>`
+    }).join('')}</section>`).join('')}
+  <h2 id="tools">工作表</h2>
+  ${[{id:'review',tool:'五行交接单',fields:book.issue.form},...book.paths].map(p=>
+    `<section id="sheet/${p.id}"><h3>${escape(p.tool)}</h3><ol>${p.fields.map(f=>`<li>${escape(f)}</li>`).join('')}</ol></section>`).join('')}
+  <h2 id="shelf">资料导读</h2>
+  ${book.guides.map(g=>`<h3 id="guide/${g.id}">${escape(g.title)} · 第 ${g.at} 页</h3><p>${escape(g.lead)}</p><p>${escape(g.kit)}</p>
+    <p>${escape(g.limit)} ${g.file?`<a href="https://www.zz-home.site/ai-spark/materials/${g.file}">查看公开 PDF</a>`:g.ref?`<a href="${book.references[g.ref][2]}">作者发布页</a>`:''}</p>`).join('')}
   <h2 id="recent">最近聊到</h2>
   <p>手记整理至 ${escape(recent.through)}。依据讨论匿名改写，文末问题由编辑提出。</p>
-  ${recent.items.map(d => `<article class="written" id="recent/${d.id}"><h3>${escape(d.title)}</h3>
+  ${recent.items.map(d => `<article class="written" id="notes/${d.id}"><h3>${escape(d.title)}</h3>
     <p>${escape(d.date)} · ${escape(d.lead)}</p>
     ${d.paragraphs.map(p => `<p>${escape(p)}</p>`).join('')}
     <p>留给你 · ${escape(d.ask)}</p></article>`).join('')}
   <h2 id="debates">两种想法</h2>
-  ${stories.map(d => `<article id="story/${d.id}"><h3>${escape(d.title)}</h3>
+  ${stories.map(d => `<article id="notes/${d.id}"><h3>${escape(d.title)}</h3>
     <p>${escape(d.av)}</p><p>${escape(d.bv)}</p></article>`).join('')}
   <h2 id="people">两岸的人</h2>
-  ${banks.flatMap(g => g.voices.map(v => `<p id="voice/${v.id}"><b>${escape(PEOPLE.find(p=>p.id===v.id).name)}</b>　“${escape(v.line)}”</p>`)).join('')}
+  ${banks.flatMap(g => g.voices.map(v => `<p id="voice/${v.id}"><b>${escape(PEOPLE.find(p=>p.id===v.id).name)}</b>　${v.line?'“'+escape(v.line)+'”':'编辑选题 · '+escape(v.tag)}</p>`)).join('')}
   <h2>河边小像</h2>
-  <p>以下用画中物件代称群友。画面为虚构，问题由编辑拟写。</p>
-  ${sitters.map(v => `<p id="sketch/${v.id}"><b>${escape(v.name)}</b>　${escape(v.ask)}</p>`).join('')}
+  <p>以下用画中物件代称群友。画面为虚构，问题由编辑拟写。有留存依据时，简述当时的贡献。</p>
+  ${sitters.map(v => `<p id="sketch/${v.id}"><b>${escape(v.name)}</b>　${escape(v.note)} 编者提问 · ${escape(v.ask)}</p>`).join('')}
   <h2 id="topics">专题</h2>
   <p><a href="topics/">按话题读</a> · <a href="people/">按人物读</a></p>
   <p id="search"><a href="search/">早期档案检索</a></p>
   <p id="saved"><a href="saved/">早期收藏</a></p>
-  <p id="shelf"><a href="archive/">早期档案</a> · <a href="resources/">资料架</a></p>
+  <p id="archive"><a href="archive/">早期档案</a> · <a href="resources/">资料架</a></p>
 </section>`
 const tokens = new Map([
-  ['__FALLBACK__', fallback],
-  ['/* STYLE */', assets + await read('paper.css')],
+  ['__FALLBACK__', fallback.replace(/^[ \t]+$/gm, '')],
+  ['__WORKBOOK__', (await read('ink/workbook.pdf.b64')).trim()],
+  ['/* STYLE */', assets + await read('paper.css') + '\n' + await read('reading.css')],
   ['/* OTHER PORTRAITS */', rest],
   ['__LAND__', await asset('valley.webp')],
   ['__DATA__', JSON.stringify(data).replaceAll('<', '\\u003c')],

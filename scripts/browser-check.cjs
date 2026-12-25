@@ -5,7 +5,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const base = process.argv[2] || 'https://guanlan.test/';
 const root = path.resolve(__dirname, '..');
-const edition = require('../src/edition.json');
+const edition = JSON.parse(fs.readFileSync(path.join(root,'index.html'),'utf8').match(/<script id="edition"[^>]*>(.*?)<\/script>/s)[1]);
 const banks = require('../src/banks.json');
 const recent = require('../src/recent.json');
 const sketches = require('../src/sketches.json');
@@ -47,6 +47,10 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   await page.locator('#letter a').waitFor();
   await page.keyboard.press('Escape');
   assert(await page.locator('#letter').isHidden());
+  assert.equal(await page.locator('#issue').textContent(),edition.issue.title);
+  assert.equal(await page.locator('#readnow').getAttribute('href'),'#recent/R05');
+  assert.equal(await page.locator('#east').getAttribute('href'),'#recent/R05/voices');
+  await page.locator('#next').click();
   const portraits=new Set();
   for(const [i,g] of [...banks,...sketches].entries()){
     assert.equal(await page.locator('#issue').textContent(),g.title);
@@ -54,7 +58,7 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
       for(const [j,selector] of ['#west','#east'].entries()){
         const p=g.voices[pair*2+j];
         assert.equal(await page.locator(selector).getAttribute('href'),(p.ask?'#sketch/':'#voice/')+p.id);
-        assert((await page.locator(selector).innerText()).includes(p.line||p.ask));
+        assert((await page.locator(selector).textContent()).includes(p.line||p.ask||p.tag));
         if(p.ask)assert(!(await page.locator(selector).innerText()).includes('“'));
         portraits.add(p.id);
       }
@@ -87,8 +91,9 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   const id=banks[0].voices[0].id;
   assert((await page.evaluate(()=>JSON.parse(localStorage.aispark_saved_v2))).includes(id));
   await page.locator('.brand').click();
+  await page.locator('#next').click();
   await page.locator('#readnow').click();
-  await page.locator('.valley').waitFor();
+  await page.locator('.reading').waitFor();
   await page.locator('[data-act="copy"]').click();
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),base+'#story/D02');
   await page.locator('[data-act="save"]').click();
@@ -102,7 +107,7 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   await page.locator('.saved-item button').first().click();
   assert.equal(await page.locator('.saved-item').count(),1);
   await page.keyboard.press('/');
-  await page.locator('#query').fill('机器都不用找了');
+  await page.locator('#query').fill('都不用去找机器了');
   assert(await page.locator('#found a[href="#voice/'+id+'"]').count()>0);
   await page.locator('#query').fill('<img src=x onerror=alert(1)>');
   assert.equal(await page.locator('#found img').count(),0);
@@ -120,7 +125,7 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   await page.keyboard.press('Escape');
   assert(await page.locator('#poster').isHidden());
 
-  for(const [path,items] of Object.entries({voice:edition.PEOPLE,sketch:objects,topic:edition.TOPICS,story:edition.DEBATES,method:edition.PRACTICES,recent:recent.items})){
+  for(const [path,items] of Object.entries({voice:edition.PEOPLE,sketch:objects,topic:edition.TOPICS,story:edition.stories,method:edition.PRACTICES,recent:recent.items,guide:edition.guides})){
     for(const item of items){
       await page.goto(base+'#'+path+'/'+item.id);
       await page.locator('article [data-act="save"][data-id="'+item.id+'"]').waitFor();
@@ -130,7 +135,21 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
         assert.equal(await page.locator('.drawing h1').textContent(),item.name);
         assert.equal(await page.locator('.sketch-question .spoken').innerText(),item.ask);
       }
-      if(item.quotes) assert.deepEqual(await page.locator('article blockquote').allTextContents(),item.quotes.map(q=>q.text));
+      const blocks=await page.locator('article blockquote').allTextContents();
+      if(path==='voice') {
+        const evidence=edition.perspectives[item.id].evidence.map(([key])=>edition.citations[key]);
+        assert.deepEqual(blocks,evidence.sort((a,b)=>a.time.localeCompare(b.time)).map(q=>q.excerpt));
+        const excerpt=await page.locator('.portrait .spoken').allTextContents();
+        if(item.quotes.length)assert(item.quotes.some(q=>'“'+q.excerpt+'”'===excerpt[0]));
+        else assert.equal(excerpt.length,0);
+      }
+      if(edition.lessons[item.id]){
+        const l=edition.lessons[item.id],g=edition.exchanges[item.id==='R18'?'R05':item.id];
+        const expected=item.id==='R05'?edition.issue.records.map(key=>({key})):l.quotes;
+        for(const {key,cut} of expected)assert(blocks.some(t=>t.length>0&&edition.citations[key].text.includes(t)&&(!cut||t===cut)),item.id+' source '+key);
+        for(const v of g?.items??[])if(v.text)assert(blocks.includes(v.text),item.id+' missing anonymous extract');
+        assert.equal(blocks.length,expected.length+(g?.items.filter(v=>v.text).length||0),item.id+' unexpected attribution');
+      }else if(path==='topic')assert.deepEqual(blocks,item.quotes.map(q=>q.excerpt));
     }
   }
 
@@ -144,7 +163,7 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   }
   for(const [i,s] of sketches.entries()){
     await page.goto(base+'#recent/'+s.read);
-    await page.locator('.see-bank').click();
+    await page.locator('.closing a[href="#bank/'+(banks.length+i+1)+'/1"]').click();
     await page.locator('#cover').waitFor();
     assert.equal(await page.locator('#issue').innerText().then(t=>t.replaceAll('\n','')),s.title);
     assert(page.url().endsWith('#bank/'+(banks.length+i+1)+'/1'));
@@ -154,16 +173,17 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
     await page.locator('#actor-e').click();
     await page.locator('.drawing .portrait .more').click();
     await page.locator('#readnow').click();
-    await page.locator('article.note').waitFor();
+    await page.locator('article.reading').waitFor();
     assert(page.url().endsWith('#recent/'+s.read));
   }
   await page.goto(base+'#overview');
-  assert.equal(await page.locator('#number').textContent(),'01 / 12');
+  assert.equal(await page.locator('#number').textContent(),'本期');
   await page.goto(base+'#timeline');
   const totals=await page.locator('.bars').evaluateAll(bars=>bars.map(bar=>
     [...bar.querySelectorAll('b')].reduce((total,node)=>total+Number(node.textContent.replaceAll(',','')),0)));
   assert.deepEqual(totals,[25170,25170,25170,19500,19500,19229]);
 
+  await require('./reading-check.cjs')(page,base,edition);
   const touchContext=await contextFor(browser,{viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   const mobile=await touchContext.newPage();
   mobile.on('pageerror',e=>errors.push(String(e)));
@@ -178,6 +198,8 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
     await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   };
   assert.equal(await mobile.locator('#play').getAttribute('data-state'),'paused');
+  await swipe(.67,.32,-.49,.03);
+  await mobile.waitForURL(base+'#bank/1/1');
   await swipe(.67,.32,-.49,.03);
   await mobile.waitForURL(base+'#bank/2/1');
   await swipe(.24,.28,.47,-.02);
@@ -218,7 +240,7 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   await page.waitForURL('**/sources/s43/');
   assert.equal(await page.locator('blockquote').innerText(), data.sources.find(s => s.id === 's43').text);
   await page.goto(base + '#read');
-  await page.locator('#page a[href="#topic/T01"]').waitFor();
+  await page.locator('#page a[href="#topic/T05"]').waitFor();
 
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -242,6 +264,9 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   const noJsContext = await contextFor(browser, { javaScriptEnabled:false });
   const noJsPage = await noJsContext.newPage();
   await noJsPage.goto(base);
+  assert.equal(await noJsPage.locator('noscript .plain-lesson').count(),36);
+  assert.equal(await noJsPage.locator('noscript [id^="sheet/"]').count(),7);
+  assert.equal(await noJsPage.locator('noscript [id^="guide/"]').count(),13);
   assert.equal(await noJsPage.locator('noscript article').count(),14+recent.items.length);
   assert.equal(await noJsPage.locator('noscript [id^="sketch/"]').count(),objects.length);
   await noJsPage.goto(base + 'topics/t19/analysis/');

@@ -1,13 +1,22 @@
 import {readFile} from 'node:fs/promises'
+import {createHash} from 'node:crypto'
+import {readingData,publicEdition} from './reading-data.mjs'
 import assert from 'node:assert/strict'
 const read=name=>readFile(new URL('../'+name, import.meta.url),'utf8')
 const html=await read('index.html')
 const text=html.match(/<script id="edition" type="application\/json">([\s\S]*?)<\/script>/)
 assert(text,'Missing offline data')
 const data=JSON.parse(text[1])
-for(const [k,value] of Object.entries(JSON.parse(await read('src/edition.json')))){
-  assert.deepEqual(data[k],value,'Published edition changed: '+k)
-}
+const original=await read('src/edition.json')
+assert.equal(createHash('sha256').update(original).digest('hex'),'379e8977acb4a196365f35bd6cc680eceaa18c65688e287ce3dbea7143f0189d','The source edition must stay intact')
+const source=JSON.parse(original)
+const book=await readingData(source,data.recent,data.stories,data.notes,data.banks)
+const expected={...publicEdition(source,book,data.stories,data.notes,data.banks),...book}
+for(const [k,value] of Object.entries(expected))assert.deepEqual(data[k],JSON.parse(JSON.stringify(value)),'Stale book entry '+k)
+assert.deepEqual(Object.keys(data).sort(),[...Object.keys(expected),'banks','sketches','notes','stories','recent','rhythm','poster'].sort())
+for(const p of data.PEOPLE)assert.deepEqual(Object.keys(p).sort(),['id','name','quotes','relatedTopics'])
+assert(!/["'](?:handle|bio|msgs|groupId|senderId|wxid|lineNumber|lineId|MODELS_RADAR)["']\s*:/.test(text[1]))
+assert(!/(?:@chatroom|wxid_|\/Users\/|file:\/\/|\.sqlite|[\w.-]+@[\w.-]+\.[a-z]+)/i.test(text[1]))
 for(const name of ['banks','sketches','notes','shorts','recent','rhythm']){
   assert.deepEqual(data[name==='shorts'?'stories':name],JSON.parse(await read('src/'+name+'.json')),'Stale '+name)
 }
@@ -23,18 +32,24 @@ assert.equal(voices.length,data.PEOPLE.length)
 for(const p of data.PEOPLE){
   const matches=voices.filter(v=>v.id===p.id)
   assert.equal(matches.length,1)
-  assert(p.quotes.some(q=>q.text.includes(matches[0].line)))
+  const v=matches[0]
+  assert(v.key?p.quotes.some(q=>q.excerpt===v.line&&q.person===p.id):!v.line&&!p.quotes.length)
+  assert.equal(data.perspectives[p.id].tag,v.tag)
+  assert.equal(data.perspectives[p.id].gift,v.note)
+  assert(p.quotes.every(q=>q.speaker===p.name&&['checked','archive'].includes(q.origin)))
 }
 const sitters=data.sketches.flatMap(group=>group.voices)
 assert.equal(sitters.length+voices.length,48)
-assert.equal(sitters.filter(v=>v.note).length,10)
+assert.equal(sitters.filter(v=>v.note).length,16)
+assert.equal(voices.filter(v=>v.line).length,25)
+assert.equal(sitters.filter(v=>!v.note&&!v.tip&&!v.article).length,4)
 assert.equal((html.match(/--face-\d+:url\(data:image\/webp;base64,/g)||[]).length,12)
 assert.deepEqual(Object.keys(data.recent).sort(),['featured','items','through'])
 assert.equal(data.recent.featured.length,3)
 for(const id of data.recent.featured)assert(data.recent.items.some(item=>item.id===id))
 for(const guest of sitters)assert(!guest.line&&!guest.quotes&&!guest.speaker)
 const quotes=[...data.PEOPLE,...data.TOPICS].flatMap(p=>p.quotes)
-for(const q of quotes)assert.match(q.time,/^2026-\d{2}-\d{2} \d{2}:\d{2}$/)
+for(const q of quotes)assert.match(q.time,/^2026-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?$/)
 for(const [i,row] of data.recent.items.entries()){
   assert.deepEqual(Object.keys(row).sort(),['ask','date','id','lead','more','paragraphs','title'])
   assert(row.title.length>0&&row.paragraphs.length>=2&&row.ask.length>1,'Empty hand-edited note #'+i)
@@ -46,6 +61,32 @@ for(const {name} of data.PEOPLE){
   if(/[\p{L}\p{N}]/u.test(name))assert(!newText.includes(name),'Unexpected named attribution in edited notes')
 }
 for(const q of quotes)if(q.text.length>14)assert(!newText.includes(q.text),'Direct excerpt in edited notes')
+assert.equal(data.paths.length,6)
+assert(data.paths.every(p=>p.ids.length===6))
+assert.equal(Object.keys(data.lessons).length,36)
+assert.equal(data.guides.filter(g=>g.file).length,5)
+assert.equal(data.guides.filter(g=>g.ref).length,2)
+assert.equal(data.guides.length,13)
+assert.equal(data.issue.stops.length,5)
+assert.equal((markup.match(/class="plain-lesson"/g)||[]).length,36)
+for(const [id,lesson] of Object.entries(data.lessons)){
+  for(const {key,cut} of lesson.quotes){
+    const c=data.citations[key]
+    assert(c,'Missing source in '+id)
+    assert(!cut||c.text.includes(cut),'Non-contiguous excerpt '+key+' in '+id)
+    if(c.origin==='archive')assert(html.includes('href="'+c.route+'"'))
+    else assert.equal(c.text,data.verified[key].text)
+  }
+  assert(lesson.related.every(k=>k!==id))
+}
+for(const line of Object.values(data.exchanges).flatMap(g=>g.items)){
+  assert(!/(?:@|https?:|wxid_|p_[a-z]|\d\d:\d\d)/.test(line.text||line.note))
+}
+const pdf=html.match(/<script id="workbook" type="application\/pdf">([^<]+)<\/script>/)[1]
+assert.equal(pdf,(await read('src/ink/workbook.pdf.b64')).trim())
+const raw=Buffer.from(pdf,'base64').toString('latin1')
+assert(raw.startsWith('%PDF-')&&raw.trim().endsWith('%%EOF'))
+assert.equal((raw.match(/\/Type\s*\/Page\b/g)||[]).length,7)
 assert.equal(data.rhythm.month.reduce((a,b)=>a+b),19500)
 assert.equal(data.rhythm.week.reduce((a,b)=>a+b),19500)
 assert.equal(data.rhythm.hour.reduce((a,b)=>a+b),19229)
@@ -65,4 +106,4 @@ assert.equal(tags.length,2)
 for(const [,code] of tags)new Function(code) // Parse only.
 assert(!/\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket)\b/.test(tags[1][1]))
 assert(html.includes((await read('src/ink/OFL.txt')).trim()))
-console.log('PASS · Offline index · '+quotes.length+' published extracts and sources · '+data.recent.items.length+' new notes')
+console.log('PASS · 6 paths, 36 readings, 48 portraits, 13 guides and 7 worksheets · '+Object.keys(data.citations).length+' source references · '+data.recent.items.length+' recent notes')

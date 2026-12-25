@@ -1,20 +1,22 @@
 # 观澜 · AI Sparks
 
-[在河边读一场讨论](https://www.zz-home.site/ai-spark/) · [认识群友](https://www.zz-home.site/ai-spark/#people) · [近期手记](https://www.zz-home.site/ai-spark/#recent) · [挑一个专题](https://www.zz-home.site/ai-spark/#topics)
+[本期封面](https://www.zz-home.site/ai-spark/) · [找难题](https://www.zz-home.site/ai-spark/#read) · [群友](https://www.zz-home.site/ai-spark/#people) · [工作表](https://www.zz-home.site/ai-spark/#tools) · [资料架](https://www.zz-home.site/ai-spark/#shelf)
 
-AI 时代最好的学习方式，就是跟人聊。这里从一个具体问题开始，保留亲手试过的办法、没做成的地方和仍然不同的判断。
+[几个 AI 一起交稿，人怎么更忙了？](https://www.zz-home.site/ai-spark/#recent/R05) 假设三份稿件都要写 10 分钟、审 15 分钟，交一份就开始审。一个助手依次写和三个助手同时写，都要到第 55 分钟才能审完。把审一份的时间改成 5 分钟，看看为什么两种办法会差 10 分钟。这是编者的算例，群里没有做过这场对照实验。
 
-十二组问题串起 48 幅画像、18 篇手记、14 场讨论、24 个专题和 12 个实践。用左右方向键或在画面上横滑翻题。点人物看原话或小像，轻点河面让纸船带来一张纸条。光景每 62.4 秒轮换一周，也可以手动切换或暂停。系统开启减少动态效果时，页面初始静止。
+从[第一个小样](https://www.zz-home.site/ai-spark/#topic/T09)出发，沿着五站读到交付。也可以按问题找文章。36 篇读物分为效率、验证、协作、表达、选择和成长六组。原有 18 篇手记、14 场讨论和 24 个专题的链接仍可用，一部分专题也纳入了以上六组。左右键或在河谷上横滑，能另外翻看十二幅群友画页。轻触河面可以拾一张纸条。光景每 62.4 秒轮换一周，系统开启减少动态效果时默认静止。
 
-## 内容边界
+## 原话和解读
 
-28 位群友的引语和专题来自 2026 年 7 月 12 日至 11 月 16 日的公开整理版。跨日期的摘句按主题并列。另有 20 幅匿名小像，用物件代称读者在画中看见的人。手记是讨论的匿名改写，看画提问由编辑拟写。小像旁的手记按主题选配，不能据此推断谁说了哪句话。所有人物均为 AI 插画，样貌为虚构。请勿向仓库添加聊天导出、身份对照、附件原件或私密资料。
+- 群聊选编截至 2026 年 12 月 26 日凌晨。按月、按周、按小时分别汇总，均为 25,170 条，含系统事件和非文字消息。7 月 12 日是已知记录的开头。旧版统计和差额说明见[讨论编年](https://www.zz-home.site/ai-spark/#timeline)。
+- 引语保留连续文字。逐条档案有公开原文链接。近期讨论的甲乙丙丁只在同一场讨论里有效。不同日期的发言按题目编排，是否直接回应看文内说明。同一消息的多处节选不代表多次独立陈述。
+- 28 幅画沿用早期公开称呼。其中 25 幅有可核对的引语，3 幅因归属或语境不足保留空位。20 幅匿名小像以物件代称，其中 16 幅有发言摘意。画面、提问和例子均为创作。标记描述发言中的动作，不作人格评分。
+- 14 次 PDF 分享去重为 13 份资料。5 份已有公开 PDF，2 份链接到作者或机构页面，6 份只整理阅读方法。线上导读使用当时版本的页码。群聊原始导出、私人底稿、身份对照和未公开附件不应进入仓库。
+- 7 张工作表配有一场亲子活动的虚构示例。草稿只在本次页面内存中保留，刷新清空。搜索与演练在本地完成。仅收藏和主题设置写进浏览器的本地存储。可分别导出收藏和自己的工作表。
 
-记录整理至 2026 年 12 月 26 日凌晨。新版月、周、小时三个维度都计入系统事件，各合计 25,170 条。7 月 12 日是已知记录的开头，建群日期待考。旧版月表、周表各合计 19,500 条，小时表合计 19,229 条，保留在编年页供核对。搜索与收藏在当前浏览器内完成。旧的收藏和主题设置仍可使用。
+## 构建和验收
 
-## 维护首页
-
-使用 Node.js 24。构建不需要下载字体、脚本或图像。
+使用 Node.js 24。字体、画面、工作表和阅读脚本随仓库提供，生成静态文件无需联网。
 
 ```sh
 npm ci
@@ -23,12 +25,12 @@ npm test
 python3 scripts/check.py
 ```
 
-- `src/home.html` 和 `src/paper.css` 负责版面，`src/reader.js` 负责阅读、链接、搜索和收藏。
-- `src/crossing.js` 绘制人物、折纸、波纹和纸船，`src/atmosphere.js` 绘制天气和光影，`src/river.js` 管理时钟和输入。画面实时绘制，离开屏幕时停止。
-- `src/edition.json` 保存旧版公开内容。`banks.json` 每个摘句都要与对应人物的公开原话吻合。`notes.json` 和 `shorts.json` 是导读。`recent.json` 保存匿名手记，`sketches.json` 保存画中物件和编者提问，`rhythm.json` 保留旧表，`current` 保存新口径的匿名汇总。
-- `src/ink/` 存放单文件用的 WebP 画页、山水底图、旧海报和 Noto Serif SC 字体子集。文件使用标准 Base64 文本。构建时核对文件头、长度和画幅，再作为 data URI 嵌入页面。字体许可见 `OFL.txt`。首屏使用第一张画页，其余画页放在阅读脚本之后，文档加载完毕时启用。
-- `scripts/build-home.mjs` 生成独立的 `index.html`。发布时将生成物与源码一并提交。下载后可离线读本期内容，早期独立页面和外部链接需要相应站点或完整目录。
-- 如本机已有 Playwright 和 Chromium，可运行 `npm run test:browser`。默认从工作区响应测试请求，无须启动服务。可传入以斜线结尾的站点地址进行复验。
+- `scripts/build-home.mjs` 生成独立的 `index.html`，生成物与源码一起提交。下载后可离线读本期内容、做练习、填写和导出工作表，早期独立页面和外部资料需要完整目录或联网。
+- `src/home.html`、`paper.css`、`reading.css` 管理版面。`reader.js` 管理画册、导航、搜索和收藏。`reading.js` 与 `experiments.js` 负责文章、引用、演练和工作表。`crossing.js`、`atmosphere.js`、`river.js` 实时绘制河谷与纸飞机。离开屏幕时暂停绘画。
+- `scripts/reading-data.mjs` 从只读的 `src/edition.json` 选取允许使用的字段，结合逐条档案、`verified.json` 和 `sourcing.json` 校验引语、摘录和上下文。旧版的合成引语和人物小传不随本期阅读器打包。
+- `issue.json` 管理五站主线。`paths.json`、`lessons.json`、`exchanges.json` 管理问题、示例和讨论。`banks.json`、`sketches.json` 与 `perspectives.json` 管理画页及有依据的编辑解读。`guides.json` 与 `references.json` 记录资料页码和外部来源。
+- `src/ink/` 存放 WebP、Noto Serif SC 字体子集和七页 PDF 的 Base64 数据。字体许可见 `OFL.txt`。修改工作表问题时，复核 `examples.json` 中的示例，安装好 Playwright 和 Chromium 后可用 `node scripts/workbook.cjs` 更新 PDF，再重新构建。可选环境变量 `WORKBOOK_FONT` 用于指定适合打印的字体子集。
+- 已有 Playwright 和 Chromium 时可执行 `npm run test:browser`。脚本从本机文件响应浏览器请求，无须起服务。传入以斜线结尾的站点地址，可复核线上版。`scripts/reading-check.cjs` 会逐篇测试选择、算例、摘录与导出。
 
 ## 早期档案
 

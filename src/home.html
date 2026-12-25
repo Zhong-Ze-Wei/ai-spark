@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f8f2e9">
-<meta name="description" content="AI 时代最好的学习方式，就是跟人聊。观澜把群友做过的实验、没想通的问题和各自的经验放在一起，留给下一位正好也卡在这里的人。">
+<meta name="description" content="AI Sparks 观澜。几个 AI 一起交稿，人怎么更忙了？跟着群里五个月的讨论，动手算一次。共 36 篇实用读物、7 张工作表和 13 份资料导读。">
 <meta name="referrer" content="no-referrer">
 <title>观澜 · AI Sparks</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' fill='%23f8f2e9' rx='10'/%3E%3Cpath fill='%23dc4517' d='M4 16 44 12 13 31 11 22Z'/%3E%3Cpath fill='%23972d0e' d='M11 22 44 12 10 36 16 25Z'/%3E%3C/svg%3E">
 <script>try{if(localStorage.getItem('aispark_theme_v2')==='dark')document.documentElement.classList.add('dark')}catch{}</script>
 <style>/* STYLE */</style>
-<noscript><style>.banks,.weather,.rails,#launch,#menu-toggle,.foot button{display:none}.stage{height:34cqw}noscript h2{margin:2em 0 1em}noscript h3{margin:1.5em 0 .4em}noscript p{margin:.7em 0}noscript a{text-decoration:underline}</style></noscript>
+<noscript><style>.banks,.weather,.rails,#launch,#menu-toggle,.foot button{display:none}.stage{height:34cqw}noscript ol{margin-left:1.4em}noscript .plain-lesson{margin:3em 0}noscript h2{margin:2em 0 1em}noscript h3{margin:1.5em 0 .4em}noscript p{margin:.7em 0}noscript a{text-decoration:underline}</style></noscript>
 </head>
 <body id="overview">
 <a href="#main" class="skip">跳到正文</a>
@@ -38,7 +38,7 @@
 <header class="mast wrap">
  <a href="#overview" class="brand" aria-label="观澜 AI Sparks 首页"><strong>观澜</strong><i></i><span>AI Sparks</span></a>
  <nav class="tabs" aria-label="主要栏目">
-  <a class="roomy" href="#debates">讨论</a><a class="mug" href="#people">群友</a><a class="roomy" href="#topics">专题</a>
+  <a href="#read">找难题</a><a href="#people">群友</a><a href="#tools">工具</a>
   <a class="find" href="#search" aria-label="搜索"><svg class="ico"><use href="#i-search"/></svg><span>搜索</span></a>
   <button type="button" id="menu-toggle" aria-expanded="false" aria-controls="menu"><svg class="ico"><use href="#i-menu"/></svg>目录</button>
  </nav>
@@ -48,8 +48,8 @@
  <div id="cover">
    <section class="hero" aria-labelledby="issue">
     <div class="intro wrap">
-     <h1 id="issue" tabindex="-1" aria-live="polite"><span>AI 写的代码，</span><span>你敢直接上线吗<em>？</em></span></h1>
-     <p id="hook">有人把真机测试交给了 AI。</p>
+     <h1 id="issue" tabindex="-1" aria-live="polite"><span>几个 AI 一起交稿，</span><span>人怎么更忙了<em>？</em></span></h1>
+     <p id="hook">写可以同时写，看却得一份一份看。先算自己能审几份，再决定开几个助手。</p>
     </div>
     <div class="stage"><p class="sr">两位群友站在水墨山谷两岸，来回传递一架红纸飞机。轻点河面，纸船会带来一句话。</p>
      <div class="painting" aria-hidden="true">
@@ -67,11 +67,11 @@
     <div class="banks wrap" aria-label="两岸的群友">
      <div id="letter" aria-live="polite" hidden></div>
      <a class="island west" id="west" href="#voice/p_linshiyu"></a>
-     <a class="island east" id="east" href="#voice/p_llllxr"></a>
+     <a class="island east" id="east" href="#recent/R05/voices"></a>
     </div>
     <div class="rails wrap">
-      <div class="pager"><button id="prev" aria-label="上一个问题"><svg class="ico"><use href="#i-left"/></svg></button><span id="number">01 / 12</span><button id="next" aria-label="下一个问题"><svg class="ico"><use href="#i-right"/></svg></button></div>
-      <a class="read" id="readnow" href="#story/D02">读这场讨论 <svg class="ico"><use href="#i-right"/></svg></a>
+      <div class="pager"><button id="prev" aria-label="上一个问题"><svg class="ico"><use href="#i-left"/></svg></button><a id="number" href="#overview" aria-label="回到本期封面">本期</a><button id="next" aria-label="下一个问题"><svg class="ico"><use href="#i-right"/></svg></button></div>
+      <div class="go"><a class="read" id="readnow" href="#recent/R05">读这一篇 <svg class="ico"><use href="#i-right"/></svg></a><a id="get-sheet" href="#sheet/review">只拿交接单</a></div>
       <button id="voices"><svg class="ico"><use href="#i-swap"/></svg>换两位</button>
     </div>
    </section>
@@ -80,10 +80,11 @@
  </div>
  <div id="page" class="wrap" hidden></div>
 </main>
-<footer class="wrap foot"><div><a href="#about">关于观澜</a><a href="#saved">收藏<span id="count"></span></a><a href="#shelf">资料架</a><a href="https://www.zz-home.site/">ZZ Home ↗</a></div><button class="round" type="button" data-act="top" aria-label="回到页首"><svg class="ico"><use href="#i-up"/></svg></button></footer>
+<footer class="wrap foot"><div><a href="#read">找难题</a><a href="#about">关于观澜</a><a href="#saved">收藏<span id="count"></span></a><a href="#shelf">资料架</a><a href="https://www.zz-home.site/">ZZ Home ↗</a></div><button class="round" type="button" data-act="top" aria-label="回到页首"><svg class="ico"><use href="#i-up"/></svg></button></footer>
 <div role="status" class="toast" id="toast"></div>
 <dialog id="poster" aria-label="观澜主题图"><button class="round" data-act="close" aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button><img width="1122" height="1402" alt="观澜原版主题海报，群友围桌谈话"></dialog>
 <script id="edition" type="application/json">__DATA__</script>
+<script id="workbook" type="application/pdf">__WORKBOOK__</script>
 <script>/* SOURCE */</script>
 <template id="portrait-plates"><style>/* OTHER PORTRAITS */</style></template>
 <script id="font-license" type="text/plain">__LICENSE__</script>

@@ -1,0 +1,122 @@
+{
+  "flow": [
+    "看板指南",
+    "The Kanban Guide",
+    "https://kanbanguides.org/the-kanban-guide/",
+    "从什么时候开始算，什么时候结束？对照在制品、吞吐量与周期时间的定义。"
+  ],
+  "small": [
+    "小步提交",
+    "Google Engineering Practices",
+    "https://google.github.io/eng-practices/review/developer/small-cls.html",
+    "一份改动围绕一件事，为什么更容易看懂、验证和撤回。"
+  ],
+  "check": [
+    "审查时看什么",
+    "Google Engineering Practices",
+    "https://google.github.io/eng-practices/review/reviewer/looking-for.html",
+    "除了实现，也要核对测试是否真的会在行为出错时失败。"
+  ],
+  "eval": [
+    "怎样评估一个智能助手",
+    "Anthropic Engineering",
+    "https://www.anthropic.com/research/demystifying-evals-for-ai-agents",
+    "分清助手说了什么、做了什么，以及最后留下了什么结果。"
+  ],
+  "observe": [
+    "观察一个人如何完成任务",
+    "GOV.UK Service Manual",
+    "https://www.gov.uk/service-manual/user-research/using-moderated-usability-testing",
+    "怎样给任务、少暗示，看到对方在哪里停下。"
+  ],
+  "audience": [
+    "从读者已有的知识出发",
+    "Google Technical Writing",
+    "https://developers.google.com/tech-writing/one/audience",
+    "哪些背景可以省略？哪些词需要在第一次出现时讲明白？"
+  ],
+  "recall": [
+    "自己回想和反复重读",
+    "Roediger 与 Karpicke，2006",
+    "https://pubmed.ncbi.nlm.nih.gov/16507066/",
+    "实验比较了读完短文后再次阅读与回忆练习的效果，观察的是文本记忆。"
+  ],
+  "docs": [
+    "文档有四种不同的用途",
+    "Diátaxis",
+    "https://diataxis.fr/start-here/",
+    "读者可能在学入门、做一件事、查一个参数，或想弄懂原因。"
+  ],
+  "aptum": [
+    "Aptum",
+    "群友作品",
+    "https://github.com/Zhong-Ze-Wei/aptum",
+    "写下这一次谁在读，漏掉哪一句会让他做错。"
+  ],
+  "temper": [
+    "淬炼 · temper",
+    "群友作品",
+    "https://github.com/Zhong-Ze-Wei/temper",
+    "看看如何从一次返工中保留下一次真正用得上的经验。"
+  ],
+  "limit": [
+    "给同时开工的任务设上限",
+    "DORA",
+    "https://dora.dev/capabilities/wip-limits/",
+    "根据实际能消化的量开工，把正在等人确认的事也算上。"
+  ],
+  "study": [
+    "熟手在熟悉的项目里用 AI",
+    "METR · 2025 年实验",
+    "https://arxiv.org/abs/2507.09089",
+    "看实验对象、任务和计时方法，别用一个数字概括所有团队。"
+  ],
+  "update": [
+    "当一个人同时开几个助手",
+    "METR · 2026 年后续",
+    "https://metr.org/blog/2026-02-24-uplift-update/",
+    "参与意愿和计时方式如何影响下一轮结果。"
+  ],
+  "evalcase": [
+    "一条好用的问题报告",
+    "Mozilla",
+    "https://bugzilla.mozilla.org/page.cgi?id=bug-writing.html",
+    "复现步骤、预期结果、实际结果分别写清楚。"
+  ],
+  "pause": [
+    "给持续运动一个停下来的办法",
+    "W3C · WCAG",
+    "https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html",
+    "读一下持续运动需要暂停控制的条件，尤其是文字和动画同时出现时。"
+  ],
+  "sample": [
+    "如何为可用性测试设计任务",
+    "GOV.UK Service Manual",
+    "https://www.gov.uk/service-manual/measuring-success/usability-benchmarking-a-website-or-whole-service",
+    "任务能否完成、用了多久、哪里出错，各自回答不同的问题。"
+  ],
+  "life": [
+    "高性价比人生指南",
+    "eternity4719",
+    "https://eternity4719.github.io/HowToLiveBetter/",
+    "按章节找学习方法，群里那份的页码对应九月版。"
+  ],
+  "lifeRepo": [
+    "项目和版本记录",
+    "eternity4719",
+    "https://github.com/eternity4719/HowToLiveBetter",
+    "版本与网页内容可能发生变化。"
+  ],
+  "anthropic": [
+    "2026 年 9 月滥用案例报告",
+    "Anthropic",
+    "https://www.anthropic.com/threat-intelligence-report-september-2026",
+    "从案例里区分陈述、查证与处置。个案不能用于推断普遍发生率。"
+  ],
+  "license": [
+    "版本与授权说明",
+    "指南作者",
+    "https://github.com/eternity4719/HowToLiveBetter/issues/56",
+    "以作者给对应版本的说明为准。"
+  ]
+}
