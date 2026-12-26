@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f8f2e9">
-<meta name="description" content="AI Sparks 观澜。几个 AI 一起交稿，人怎么更忙了？跟着群里五个月的讨论，动手算一次。共 36 篇实用读物、7 张工作表和 13 份资料导读。">
+<meta name="description" content="AI Sparks 观澜。几个 AI 一起交稿，人怎么更忙了？跟着群里五个月的讨论，动手算一次。读群友画像，下载 ChatGPT、Claude 和 Gemini 会员教程。">
 <meta name="referrer" content="no-referrer">
 <title>观澜 · AI Sparks</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' fill='%23f8f2e9' rx='10'/%3E%3Cpath fill='%23dc4517' d='M4 16 44 12 13 31 11 22Z'/%3E%3Cpath fill='%23972d0e' d='M11 22 44 12 10 36 16 25Z'/%3E%3C/svg%3E">
@@ -38,7 +38,7 @@
 <header class="mast wrap">
  <a href="#overview" class="brand" aria-label="观澜 AI Sparks 首页"><strong>观澜</strong><i></i><span>AI Sparks</span></a>
  <nav class="tabs" aria-label="主要栏目">
-  <a href="#read">找难题</a><a href="#people">群友</a><a href="#tools">工具</a>
+  <a href="#read">找难题</a><a href="#people">群友</a><a href="#tools">会员教程</a>
   <a class="find" href="#search" aria-label="搜索"><svg class="ico"><use href="#i-search"/></svg><span>搜索</span></a>
   <button type="button" id="menu-toggle" aria-expanded="false" aria-controls="menu"><svg class="ico"><use href="#i-menu"/></svg>目录</button>
  </nav>
@@ -71,7 +71,7 @@
     </div>
     <div class="rails wrap">
       <div class="pager"><button id="prev" aria-label="上一个问题"><svg class="ico"><use href="#i-left"/></svg></button><a id="number" href="#overview" aria-label="回到本期封面">本期</a><button id="next" aria-label="下一个问题"><svg class="ico"><use href="#i-right"/></svg></button></div>
-      <div class="go"><a class="read" id="readnow" href="#recent/R05">读这一篇 <svg class="ico"><use href="#i-right"/></svg></a><a id="get-sheet" href="#sheet/review">只拿交接单</a></div>
+      <div class="go"><a class="read" id="readnow" href="#recent/R05">读这一篇 <svg class="ico"><use href="#i-right"/></svg></a><a id="quick-link" href="#recent/R05/voices">看群聊原话</a></div>
       <button id="voices"><svg class="ico"><use href="#i-swap"/></svg>换两位</button>
     </div>
    </section>
@@ -84,7 +84,6 @@
 <div role="status" class="toast" id="toast"></div>
 <dialog id="poster" aria-label="观澜主题图"><button class="round" data-act="close" aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button><img width="1122" height="1402" alt="观澜原版主题海报，群友围桌谈话"></dialog>
 <script id="edition" type="application/json">__DATA__</script>
-<script id="workbook" type="application/pdf">__WORKBOOK__</script>
 <script>/* SOURCE */</script>
 <template id="portrait-plates"><style>/* OTHER PORTRAITS */</style></template>
 <script id="font-license" type="text/plain">__LICENSE__</script>

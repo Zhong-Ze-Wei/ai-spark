@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 
 const json = async path => JSON.parse(await readFile(new URL('../' + path + '.json', import.meta.url), 'utf8'))
 const privateText = /@chatroom|wxid_|(?:^|[^\d])1[3-9]\d{9}(?!\d)|[\w.-]+@[\w.-]+\.[a-z]+|\/Users\/|sqlite3|(?:token|secret|key)=/i
-const groups = ['paths', 'lessons', 'exchanges', 'guides', 'references', 'perspectives', 'verified', 'issue', 'outline', 'sourcing', 'examples']
+const groups = ['paths', 'lessons', 'exchanges', 'guides', 'references', 'perspectives', 'profiles', 'verified', 'issue', 'outline', 'sourcing', 'examples']
 const sameKeys = (a, b) => assert.deepEqual([...a].sort(), [...b].sort())
 const sourceLabel = key => /^s\d/.test(key) ? 'archive' : 'edition'
 
@@ -109,6 +109,44 @@ export async function readingData(edition, recent, stories, notes, banks) {
     assert.match(v.time,/^2026-\d\d-\d\d \d\d:\d\d$/)
     assert(v.text.length<=48)
   }
+  // Only edited prose belongs in the public file. Evidence for named pages
+  // continues to come from the original quotation allowlist below.
+  const sketches=await json('src/sketches')
+  const expectedProfiles=[...PEOPLE.map(p=>p.id),...sketches.flatMap(g=>g.voices.map(v=>v.id))]
+  const missing=expectedProfiles.filter(id=>!book.profiles[id])
+  assert(!missing.length,'Missing reviewed profiles: '+missing.join(', '))
+  sameKeys(Object.keys(book.profiles),expectedProfiles)
+  // These exceptions belong to this issue. A missing draft must never look
+  // like a person sent no text. Require an explicit edit when the source changes.
+  const ofKind=kind=>Object.keys(book.profiles).filter(id=>book.profiles[id].kind===kind)
+  sameKeys(ofKind('quiet'),['s_marble','s_boat','s_pebble'])
+  sameKeys(ofKind('unmatched'),['p_noil7'])
+  const headlines=new Set(),bodies=new Set()
+  for(const [id,p] of Object.entries(book.profiles)){
+    sameKeys(Object.keys(p),['kind','title','paragraphs',...(p.pull?['pull']:[]),...(p.basis?['basis']:[]),...(p.read?['read']:[])])
+    if(p.basis)assert.equal(p.basis,'topics')
+    if(p.read)assert(lessons[p.read]&&['essay','close'].includes(p.kind),id+' related reading')
+    if(p.pull){
+      sameKeys(Object.keys(p.pull),['after','key'])
+      const {key,after}=p.pull
+      assert(Number.isInteger(after)&&after>=1&&after<=p.paragraphs.length,id+' quote position')
+      const voice=banks.flatMap(b=>b.voices).find(v=>v.id===id)
+      assert(voice&&(key===voice.key||perspectives[id].evidence.some(e=>e[0]===key)),id+' unpublished excerpt')
+    }
+    assert(['essay','close','quiet','unmatched'].includes(p.kind),id)
+    assert(p.title.trim()&&p.paragraphs.length>0&&p.paragraphs.every(s=>s.trim()===s&&s.length>0),id)
+    const text=p.paragraphs.join('')
+    assert(!headlines.has(p.title)&&!bodies.has(text),id+' duplicate reading')
+    headlines.add(p.title)
+    bodies.add(text)
+    assert(!/文字太少|尚未生成|等待生成|分析中|暂无画像/.test(p.title+text),id+' incomplete reading')
+    assert(!/(?:https?:|@|\b[VU]\d\d\b|\bwxid_|chatroom|\.sqlite|\/Users\/|[<>]|\d{9,})/i.test(text+p.title),id+' private or malformed text')
+    if(p.kind==='essay')assert(p.paragraphs.length>=4&&text.length>=680,id+' short essay')
+    if(id==='p_shudu')assert(p.kind==='essay'&&text.length>=900,'The full reading is required before release')
+    if(p.kind==='quiet'||p.kind==='unmatched'){
+      assert(!banks.flatMap(b=>b.voices).find(v=>v.id===id)?.key,id+' already has attributable speech')
+    }
+  }
   sameKeys(Object.keys(perspectives),PEOPLE.map(p=>p.id))
   for(const [id,person] of Object.entries(perspectives)){
     assert(person.gift && person.limit && person.ask && lessons[person.article])
@@ -132,13 +170,35 @@ export async function readingData(edition, recent, stories, notes, banks) {
     assert(item.articles.every(id=>lessons[id]))
   }
   for(const item of Object.values(outline.practices))assert(lessons[item.article] && item.steps.length>=3)
+  const seen=new Set()
+  for(const group of book.sourcing.dialogues){
+    assert(group.length>=2&&group.length<=6)
+    let previous=''
+    for(const key of group){
+      assert(!seen.has(key)&&sourceLabel(key)==='archive','Invalid conversation '+key)
+      seen.add(key)
+      const {time}=use(key)
+      assert(!previous || (previous<time&&previous.slice(0,10)===time.slice(0,10)),key+' out of order')
+      previous=time
+    }
+    assert(group.some(k=>Object.values(book.profiles).some(p=>p.pull?.key===k)),'Unused conversation '+group)
+  }
   for(const k of ['context','excerpts','captions'])for(const key of Object.keys(book.sourcing[k]))assert(citations[key],'Unused source note '+key)
   for(const {id} of issue.stops)assert(lessons[id])
   for(const r of issue.refs)assert(references[r])
   for(const [key,rows] of Object.entries(book))assert(!privateText.test(JSON.stringify(rows)),key+' private text')
   assert(!privateText.test(JSON.stringify(citations)))
   const {sourcing,...rest}=book
-  return {...rest,captions:sourcing.captions,citations}
+  return {...rest,captions:sourcing.captions,dialogues:sourcing.dialogues,citations}
+}
+
+// Keep the legacy source index for verification, but send only the material
+// used by the river and the reader. Old labels are retained as search aliases.
+export function readerPayload(book,banks,sketches){
+  const {perspectives:legacy,...published}=book
+  const slim=rows=>rows.map(({voices,...group})=>({...group,voices:voices.map(v=>v.ask?
+    {id:v.id,name:v.name,tag:v.tag}:{id:v.id,line:v.line,key:v.key,tag:v.tag})}))
+  return {...published,banks:slim(banks),sketches:slim(sketches)}
 }
 
 // The November archive contains polished paraphrases, personal details and
@@ -148,7 +208,14 @@ export function publicEdition(source,book,stories,notes,banks){
   const PEOPLE=source.PEOPLE.map(({id,name,relatedTopics})=>{
     const {key}=banks.flatMap(b=>b.voices).find(v=>v.id===id)
     const keys=new Set([key,...perspectives[id].evidence.map(e=>e[0])].filter(Boolean))
-    return {id,name,relatedTopics,quotes:[...keys].map(k=>citations[k])}
+    const rows=[...keys].map(k=>citations[k])
+    // A checked excerpt timed to the minute may also have a dated archive
+    // entry. Keep the linked one. Preserve distinct turns and different cuts.
+    const quotes=rows.filter(q=>q.origin==='archive'||!rows.some(r=>r.origin==='archive'&&
+      r.time.slice(0,16)===q.time.slice(0,16)&&r.excerpt===q.excerpt))
+    const featured=book.profiles[id].pull?.key
+    if(featured)assert(quotes.some(q=>q.time===citations[featured].time&&q.excerpt===citations[featured].excerpt),id+' unknown highlight')
+    return {id,name,relatedTopics,quotes}
   })
   const TOPICS=source.TOPICS.map(({id,category,dateRange})=>{
     const row=outline.topics[id]

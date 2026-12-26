@@ -58,8 +58,8 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
       for(const [j,selector] of ['#west','#east'].entries()){
         const p=g.voices[pair*2+j];
         assert.equal(await page.locator(selector).getAttribute('href'),(p.ask?'#sketch/':'#voice/')+p.id);
-        assert((await page.locator(selector).textContent()).includes(p.line||p.ask||p.tag));
-        if(p.ask)assert(!(await page.locator(selector).innerText()).includes('“'));
+        assert.equal(await page.locator(selector+' .say').textContent(),p.line?'“'+p.line+'”':edition.profiles[p.id].title);
+        assert.equal(await page.locator(selector+' time').count(),p.line?1:0);
         portraits.add(p.id);
       }
       await page.locator('#voices').click();
@@ -69,7 +69,7 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   }
   assert.equal(portraits.size,edition.PEOPLE.length+objects.length);
   assert(page.url().endsWith('#bank/1/1'));
-  // The water delivers every published voice and every editorial prompt.
+  // The water delivers every published voice or reading title.
   const letters=await page.evaluate(()=>{
     const picks=[];
     for(let i=0;i<48;i++){
@@ -83,10 +83,13 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   assert.equal(new Set(letters.map(([link])=>link)).size,portraits.size);
   for(const [link,text] of letters){
     assert(portraits.has(link.split('/')[1]));
-    if(link.startsWith('#sketch/'))assert(text.includes('编者提问')&&!text.includes('“'));
+    if(link.startsWith('#sketch/')){
+      const profile=edition.profiles[link.split('/')[1]]
+      assert(text.includes(profile.title)&&text.includes(['quiet','unmatched'].includes(profile.kind)?'河边小像':'AI 解读'))
+    }
   }
   await page.locator('#west').click();
-  await page.locator('.portrait').waitFor();
+  await page.locator('.gl-open').waitFor();
   await page.locator('[data-act="save"]').click();
   const id=banks[0].voices[0].id;
   assert((await page.evaluate(()=>JSON.parse(localStorage.aispark_saved_v2))).includes(id));
@@ -104,6 +107,7 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   assert.equal(download.suggestedFilename(),'观澜-我的收藏.md');
   const markdown=fs.readFileSync(await download.path(),'utf8');
   assert(markdown.includes('#story/D02')&&markdown.includes('#voice/'+id));
+  for(const para of edition.profiles[id].paragraphs)assert(markdown.includes(para));
   await page.locator('.saved-item button').first().click();
   assert.equal(await page.locator('.saved-item').count(),1);
   await page.keyboard.press('/');
@@ -133,15 +137,40 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
       if(path==='sketch'){
         assert.equal(await page.locator('article blockquote').count(),0);
         assert.equal(await page.locator('.drawing h1').textContent(),item.name);
-        assert.equal(await page.locator('.sketch-question .spoken').innerText(),item.ask);
+        assert.equal(await page.locator('.gl-pull,.gl-sources').count(),0);
       }
-      const blocks=await page.locator('article blockquote').allTextContents();
-      if(path==='voice') {
-        const evidence=edition.perspectives[item.id].evidence.map(([key])=>edition.citations[key]);
-        assert.deepEqual(blocks,evidence.sort((a,b)=>a.time.localeCompare(b.time)).map(q=>q.excerpt));
-        const excerpt=await page.locator('.portrait .spoken').allTextContents();
-        if(item.quotes.length)assert(item.quotes.some(q=>'“'+q.excerpt+'”'===excerpt[0]));
-        else assert.equal(excerpt.length,0);
+      const blocks=await page.locator('article blockquote:not(.gl-chat blockquote)').allTextContents();
+      if(path==='voice'||path==='sketch'){
+        const profile=edition.profiles[item.id]
+        assert.equal(await page.locator('.gl-open h1').textContent(),item.name)
+        assert.equal(await page.locator('.gl-open p').textContent(),profile.title)
+        assert.deepEqual(await page.locator('.gl-essay>p').allTextContents(),profile.paragraphs)
+        assert.equal(await page.locator('.gl-ferry').count(),1)
+        const follow=await page.locator('.gl-take').evaluateAll(nodes=>nodes.map(a=>a.hash))
+        assert.deepEqual(follow,profile.read?['#'+({R:'recent/',D:'story/',T:'topic/'})[profile.read[0]]+profile.read]:[])
+        assert.equal(await page.locator('.gl-sources[open],.gl-pull[open]').count(),0)
+      }
+      if(path==='voice'){
+        const evidence=item.quotes.filter(q=>!item.quotes.some(v=>
+          q.time.slice(0,16)===v.time.slice(0,16)&&v.excerpt!==q.excerpt&&v.excerpt.includes(q.excerpt)))
+          .sort((a,b)=>a.time.localeCompare(b.time))
+        const pull=edition.profiles[item.id].pull
+        const chosen=pull&&edition.citations[pull.key].excerpt
+        assert.deepEqual(blocks,evidence.filter(q=>q.excerpt!==chosen).map(q=>q.excerpt))
+        const excerpt=await page.locator('.gl-pull summary span').allTextContents()
+        if(chosen){
+          assert.deepEqual(excerpt,[/^“.*”$/s.test(chosen)?chosen:'“'+chosen+'”'])
+          assert.equal(await page.locator('.gl-pull').evaluate(el=>el.previousElementSibling.textContent),edition.profiles[item.id].paragraphs[pull.after-1])
+          await page.locator('.gl-pull summary').click()
+          assert(await page.locator('.gl-pull time').first().isVisible())
+          const turns=edition.dialogues.find(group=>group.includes(pull.key))||[]
+          assert.deepEqual(await page.locator('.gl-chat blockquote').allTextContents(),turns.map(k=>edition.citations[k].excerpt))
+          assert.deepEqual(await page.locator('.gl-chat li .inklink').evaluateAll(nodes=>nodes.map(n=>n.hash)),
+            turns.filter(k=>edition.citations[k].person!==item.id).map(k=>'#voice/'+edition.citations[k].person))
+          await page.locator('.gl-pull summary').click()
+        }else assert.equal(excerpt.length,0)
+        const cited=await page.locator('.gl-sources time,.gl-pull>div>time,.gl-here time').evaluateAll(nodes=>nodes.map(n=>n.dateTime).sort())
+        assert.deepEqual(cited,evidence.map(e=>e.time.replace(' ','T')).sort())
       }
       if(edition.lessons[item.id]){
         const l=edition.lessons[item.id],g=edition.exchanges[item.id==='R18'?'R05':item.id];
@@ -171,7 +200,7 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
     await page.reload();
     assert.equal(await page.locator('#east').getAttribute('href'),'#sketch/'+s.voices[3].id);
     await page.locator('#actor-e').click();
-    await page.locator('.drawing .portrait .more').click();
+    await page.locator('.drawing .gl-sign .more').click();
     await page.locator('#readnow').click();
     await page.locator('article.reading').waitFor();
     assert(page.url().endsWith('#recent/'+s.read));
@@ -265,10 +294,16 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/data.js
   const noJsPage = await noJsContext.newPage();
   await noJsPage.goto(base);
   assert.equal(await noJsPage.locator('noscript .plain-lesson').count(),36);
-  assert.equal(await noJsPage.locator('noscript [id^="sheet/"]').count(),7);
+  assert.equal(await noJsPage.locator('noscript [id^="sheet/"]').count(),0);
+  assert.equal(await noJsPage.locator('noscript #tools+ul a[download]').count(),5);
+  assert.equal(await noJsPage.locator('noscript #tools+ul a[target="_blank"]').count(),5);
   assert.equal(await noJsPage.locator('noscript [id^="guide/"]').count(),13);
   assert.equal(await noJsPage.locator('noscript article').count(),14+recent.items.length);
   assert.equal(await noJsPage.locator('noscript [id^="sketch/"]').count(),objects.length);
+  assert.equal(await noJsPage.locator('noscript [id^="voice/"]').count(),edition.PEOPLE.length);
+  for(const [id,p] of Object.entries(edition.profiles)){
+    assert.deepEqual(await noJsPage.locator('noscript section[id$="/'+id+'"]>p').allTextContents(),p.paragraphs)
+  }
   await noJsPage.goto(base + 'topics/t19/analysis/');
   assert((await noJsPage.locator('main').innerText()).includes('写代码省下的时间'));
   await noJsContext.close();

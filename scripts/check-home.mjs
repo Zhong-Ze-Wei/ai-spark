@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
-import {readingData,publicEdition} from './reading-data.mjs'
+import {readingData,publicEdition,readerPayload} from './reading-data.mjs'
 import assert from 'node:assert/strict'
 const read=name=>readFile(new URL('../'+name, import.meta.url),'utf8')
 const html=await read('index.html')
@@ -10,14 +10,15 @@ const data=JSON.parse(text[1])
 const original=await read('src/edition.json')
 assert.equal(createHash('sha256').update(original).digest('hex'),'379e8977acb4a196365f35bd6cc680eceaa18c65688e287ce3dbea7143f0189d','The source edition must stay intact')
 const source=JSON.parse(original)
-const book=await readingData(source,data.recent,data.stories,data.notes,data.banks)
-const expected={...publicEdition(source,book,data.stories,data.notes,data.banks),...book}
+const originalBanks=JSON.parse(await read('src/banks.json')),sourceSketches=JSON.parse(await read('src/sketches.json'))
+const book=await readingData(source,data.recent,data.stories,data.notes,originalBanks)
+const expected={...publicEdition(source,book,data.stories,data.notes,originalBanks),...readerPayload(book,originalBanks,sourceSketches)}
 for(const [k,value] of Object.entries(expected))assert.deepEqual(data[k],JSON.parse(JSON.stringify(value)),'Stale book entry '+k)
-assert.deepEqual(Object.keys(data).sort(),[...Object.keys(expected),'banks','sketches','notes','stories','recent','rhythm','poster'].sort())
+assert.deepEqual(Object.keys(data).sort(),[...Object.keys(expected),'notes','stories','recent','rhythm','poster'].sort())
 for(const p of data.PEOPLE)assert.deepEqual(Object.keys(p).sort(),['id','name','quotes','relatedTopics'])
 assert(!/["'](?:handle|bio|msgs|groupId|senderId|wxid|lineNumber|lineId|MODELS_RADAR)["']\s*:/.test(text[1]))
 assert(!/(?:@chatroom|wxid_|\/Users\/|file:\/\/|\.sqlite|[\w.-]+@[\w.-]+\.[a-z]+)/i.test(text[1]))
-for(const name of ['banks','sketches','notes','shorts','recent','rhythm']){
+for(const name of ['notes','shorts','recent','rhythm']){
   assert.deepEqual(data[name==='shorts'?'stories':name],JSON.parse(await read('src/'+name+'.json')),'Stale '+name)
 }
 assert(!/<(?:iframe|video|audio|object|embed)\b|<script\b[^>]*\bsrc=|<link\b[^>]*rel="stylesheet"/i.test(html))
@@ -34,15 +35,26 @@ for(const p of data.PEOPLE){
   assert.equal(matches.length,1)
   const v=matches[0]
   assert(v.key?p.quotes.some(q=>q.excerpt===v.line&&q.person===p.id):!v.line&&!p.quotes.length)
-  assert.equal(data.perspectives[p.id].tag,v.tag)
-  assert.equal(data.perspectives[p.id].gift,v.note)
+  assert.equal(book.perspectives[p.id].tag,v.tag)
+  assert.equal(book.perspectives[p.id].gift,originalBanks.flatMap(b=>b.voices).find(r=>r.id===p.id).note)
+  assert(!Object.hasOwn(v,'note'))
   assert(p.quotes.every(q=>q.speaker===p.name&&['checked','archive'].includes(q.origin)))
 }
 const sitters=data.sketches.flatMap(group=>group.voices)
 assert.equal(sitters.length+voices.length,48)
-assert.equal(sitters.filter(v=>v.note).length,16)
+assert.equal(sourceSketches.flatMap(b=>b.voices).filter(v=>v.note).length,16)
+assert(!Object.hasOwn(data,'perspectives'))
+assert.equal(data.profiles.p_shudu.kind,'essay')
+assert(data.profiles.p_shudu.paragraphs.join('').length>=900)
+assert.equal(data.profiles.s_button.kind,'close')
+assert.equal(data.profiles.s_envelope.kind,'close')
+assert.equal(data.profiles.p_dot.kind,'essay')
+assert.equal(data.profiles.p_akiii.kind,'essay')
+assert(data.dialogues.some(turns=>turns.includes('s123')&&turns.includes('s125')))
+assert(sitters.every(v=>!v.note&&!v.tip&&!v.cue))
+assert.equal((html.match(/--cover:url\(data:image\/webp;base64,/g)||[]).length,3)
 assert.equal(voices.filter(v=>v.line).length,25)
-assert.equal(sitters.filter(v=>!v.note&&!v.tip&&!v.article).length,4)
+assert.equal(sourceSketches.flatMap(b=>b.voices).filter(v=>!v.note&&!v.tip&&!v.article).length,4)
 assert.equal((html.match(/--face-\d+:url\(data:image\/webp;base64,/g)||[]).length,12)
 assert.deepEqual(Object.keys(data.recent).sort(),['featured','items','through'])
 assert.equal(data.recent.featured.length,3)
@@ -64,7 +76,7 @@ for(const q of quotes)if(q.text.length>14)assert(!newText.includes(q.text),'Dire
 assert.equal(data.paths.length,6)
 assert(data.paths.every(p=>p.ids.length===6))
 assert.equal(Object.keys(data.lessons).length,36)
-assert.equal(data.guides.filter(g=>g.file).length,5)
+assert.equal(data.guides.filter(g=>g.file).length,7)
 assert.equal(data.guides.filter(g=>g.ref).length,2)
 assert.equal(data.guides.length,13)
 assert.equal(data.issue.stops.length,5)
@@ -82,11 +94,14 @@ for(const [id,lesson] of Object.entries(data.lessons)){
 for(const line of Object.values(data.exchanges).flatMap(g=>g.items)){
   assert(!/(?:@|https?:|wxid_|p_[a-z]|\d\d:\d\d)/.test(line.text||line.note))
 }
-const pdf=html.match(/<script id="workbook" type="application\/pdf">([^<]+)<\/script>/)[1]
-assert.equal(pdf,(await read('src/ink/workbook.pdf.b64')).trim())
-const raw=Buffer.from(pdf,'base64').toString('latin1')
-assert(raw.startsWith('%PDF-')&&raw.trim().endsWith('%%EOF'))
-assert.equal((raw.match(/\/Type\s*\/Page\b/g)||[]).length,7)
+assert(!/id="workbook"|blank-pdf|data:application\/pdf|七张空表/.test(html))
+const manuals=data.guides.filter(g=>g.product)
+assert.deepEqual(manuals.map(g=>g.id),['P01','P02','P03','P04','P05'])
+assert.equal(new Set(data.guides.filter(g=>g.file).map(g=>g.file)).size,7)
+for(const g of manuals){
+  assert(g.file&&g.subject&&g.label)
+  assert(html.includes('href="https://www.zz-home.site/ai-spark/materials/'+g.file+'" download'))
+}
 assert.equal(data.rhythm.month.reduce((a,b)=>a+b),19500)
 assert.equal(data.rhythm.week.reduce((a,b)=>a+b),19500)
 assert.equal(data.rhythm.hour.reduce((a,b)=>a+b),19229)
@@ -106,4 +121,4 @@ assert.equal(tags.length,2)
 for(const [,code] of tags)new Function(code) // Parse only.
 assert(!/\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket)\b/.test(tags[1][1]))
 assert(html.includes((await read('src/ink/OFL.txt')).trim()))
-console.log('PASS · 6 paths, 36 readings, 48 portraits, 13 guides and 7 worksheets · '+Object.keys(data.citations).length+' source references · '+data.recent.items.length+' recent notes')
+console.log('PASS · 6 paths, 36 readings, 48 portraits, 13 guides including 5 membership PDFs · '+Object.keys(data.citations).length+' source references · '+data.recent.items.length+' recent notes')

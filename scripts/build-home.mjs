@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
-import { readingData, publicEdition } from './reading-data.mjs'
+import { readingData, publicEdition, readerPayload } from './reading-data.mjs'
 
 const file = name => new URL('../src/' + name, import.meta.url)
 const read = name => readFile(file(name), 'utf8')
@@ -78,18 +78,21 @@ async function asset(name, type = 'image/webp') {
     assert.equal(bytes.readUInt32LE(4) + 8, bytes.length)
     assert.equal(tag(12, 16), 'VP8 ')
     const width = bytes.readUInt16LE(26) & 16383, height = bytes.readUInt16LE(28) & 16383
+    if (/^P\d\d\./.test(name)) assert.deepEqual([width,height],[640,906])
     if (name === 'valley.webp') assert.deepEqual([width, height], [1536, 1024])
     if (/^\d/.test(name)) assert(width === height && width >= 1024)
   }
   return 'data:' + type + ';base64,' + b64
 }
 const plates = await Promise.all([...banks, ...sketches].map((_, i) => asset(i + 1 + '.webp')))
+const covers = await Promise.all(['P01','P04','P03'].map(async id=>
+  `.gl-shelf [data-guide="${id}"]{--cover:url(${await asset(id+'.webp')});--ratio:640/906}`))
 const assets = '@font-face{font-family:Lan;src:url(' + await asset('serif.woff2','font/woff2') + ') format("woff2");font-weight:200 900;font-display:swap}\n' +
-  ':root{--face-0:url(' + plates[0] + ')}\n'
+  ':root{--face-0:url(' + plates[0] + ')}\n'+covers.join('\n')+'\n'
 // Stream the remaining album after the cover and the interactive reader.
 // All images stay inside the offline file. The first painting needn't wait.
 const rest = ':root{' + plates.slice(1).map((url,i) => '--face-' + (i + 1) + ':url(' + url + ')').join(';') + '}'
-const data = { ...edition, ...book, banks, sketches, notes, recent, rhythm, stories, poster: await asset('poster.webp') }
+const data = { ...edition, ...readerPayload(book,banks,sketches), notes, recent, rhythm, stories, poster: await asset('poster.webp') }
 const js = (await Promise.all(['atmosphere.js', 'crossing.js', 'river.js', 'experiments.js', 'reading.js', 'reader.js'].map(read))).join('\n;\n')
 assert(!/<\/script/i.test(js))
 // Readers without JS get the same conclusions, attribution, worked examples
@@ -124,9 +127,12 @@ const fallback = `<section class="wrap column">
         ${(book.exchanges[id==='R18'?'R05':id]?.items||[]).map(v=>`<p>${v.day} 群友${v.by} · ${v.text?'“'+escape(v.text)+'”':'转述 · '+escape(v.note)}</p>`).join('')}
         <p>${(id==='R05'?book.issue.refs:l.refs).map(key=>`<a href="${escape(book.references[key][2])}">${escape(book.references[key][0])}</a>`).join(' · ')}</p></section>`
     }).join('')}</section>`).join('')}
-  <h2 id="tools">工作表</h2>
-  ${[{id:'review',tool:'五行交接单',fields:book.issue.form},...book.paths].map(p=>
-    `<section id="sheet/${p.id}"><h3>${escape(p.tool)}</h3><ol>${p.fields.map(f=>`<li>${escape(f)}</li>`).join('')}</ol></section>`).join('')}
+  <h2 id="tools">会员教程</h2>
+  <ul>${book.guides.filter(g=>g.product).map(g=>{
+    const url='https://www.zz-home.site/ai-spark/materials/'+g.file
+    return `<li>${escape(g.product)} · ${escape(g.subject)} · ${escape(g.label)} · ${g.pages} 页
+      <a href="${url}" target="_blank" rel="noopener noreferrer">打开 PDF</a> · <a href="${url}" download>下载</a></li>`
+  }).join('')}</ul>
   <h2 id="shelf">资料导读</h2>
   ${book.guides.map(g=>`<h3 id="guide/${g.id}">${escape(g.title)} · 第 ${g.at} 页</h3><p>${escape(g.lead)}</p><p>${escape(g.kit)}</p>
     <p>${escape(g.limit)} ${g.file?`<a href="https://www.zz-home.site/ai-spark/materials/${g.file}">查看公开 PDF</a>`:g.ref?`<a href="${book.references[g.ref][2]}">作者发布页</a>`:''}</p>`).join('')}
@@ -139,11 +145,17 @@ const fallback = `<section class="wrap column">
   <h2 id="debates">两种想法</h2>
   ${stories.map(d => `<article id="notes/${d.id}"><h3>${escape(d.title)}</h3>
     <p>${escape(d.av)}</p><p>${escape(d.bv)}</p></article>`).join('')}
-  <h2 id="people">两岸的人</h2>
-  ${banks.flatMap(g => g.voices.map(v => `<p id="voice/${v.id}"><b>${escape(PEOPLE.find(p=>p.id===v.id).name)}</b>　${v.line?'“'+escape(v.line)+'”':'编辑选题 · '+escape(v.tag)}</p>`)).join('')}
-  <h2>河边小像</h2>
-  <p>以下用画中物件代称群友。画面为虚构，问题由编辑拟写。有留存依据时，简述当时的贡献。</p>
-  ${sitters.map(v => `<p id="sketch/${v.id}"><b>${escape(v.name)}</b>　${escape(v.note)} 编者提问 · ${escape(v.ask)}</p>`).join('')}
+  <h2 id="people">群友画像</h2>
+  <p>AI 分别阅读每位群友的发言及上下文。以下小像以物品代称。</p>
+  ${[...PEOPLE,...sitters].map(p=>{
+    const profile=book.profiles[p.id]
+    const quotes=(p.quotes||[]).filter(q=>!p.quotes.some(v=>
+      q.time.slice(0,16)===v.time.slice(0,16)&&v.excerpt.length>q.excerpt.length&&v.excerpt.includes(q.excerpt)))
+    return `<section id="${p.id.startsWith('s_')?'sketch':'voice'}/${p.id}"><h3>${escape(p.name)} · ${escape(profile.title)}</h3>
+      ${profile.paragraphs.map(t=>`<p>${escape(t)}</p>`).join('')}
+      ${quotes.length?`<details><summary>读原话</summary>${quotes.map(s=>`<p>${escape(s.time)}　${escape(/^“.*”$/s.test(s.excerpt)?s.excerpt:'“'+s.excerpt+'”')}</p>`).join('')}</details>`:''}
+      </section>`
+  }).join('')}
   <h2 id="topics">专题</h2>
   <p><a href="topics/">按话题读</a> · <a href="people/">按人物读</a></p>
   <p id="search"><a href="search/">早期档案检索</a></p>
@@ -152,8 +164,7 @@ const fallback = `<section class="wrap column">
 </section>`
 const tokens = new Map([
   ['__FALLBACK__', fallback.replace(/^[ \t]+$/gm, '')],
-  ['__WORKBOOK__', (await read('ink/workbook.pdf.b64')).trim()],
-  ['/* STYLE */', assets + await read('paper.css') + '\n' + await read('reading.css')],
+  ['/* STYLE */', assets + await read('paper.css') + '\n' + await read('reading.css') + '\n' + await read('portraits.css')],
   ['/* OTHER PORTRAITS */', rest],
   ['__LAND__', await asset('valley.webp')],
   ['__DATA__', JSON.stringify(data).replaceAll('<', '\\u003c')],

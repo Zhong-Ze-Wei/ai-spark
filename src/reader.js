@@ -21,7 +21,7 @@
   const back=(route,label)=>to(route,ico('left')+' '+plain(label),'back')
   const banks=[...spoken,...sketches]
   const voices=banks.flatMap((bank,g)=>bank.voices.map((v,i)=>({...v,g,i})))
-  const cameos=voices.slice(PEOPLE.length).map(v=>({...v,title:v.name,lead:v.note||v.cue}))
+  const cameos=voices.slice(PEOPLE.length).map(v=>({...v,title:v.name,lead:data.profiles[v.id].title}))
   const publicNames=new Map(PEOPLE.map(p=>[p.name,p.id]))
   const portraits=new Map(voices.map(v=>[v.id,v]))
   const entries=new Map()
@@ -87,7 +87,7 @@
   }
   const menu=$('menu'),menuBtn=$('menu-toggle')
   function drawMenu(){
-    const links=[['overview','本期封面'],['read','找难题',Object.keys(data.lessons).length],['tools','工具',data.paths.length+1],['recent','近期手记',recent.items.length],['debates','讨论',stories.length],['archive','术语与档案'],['people','群友',voices.length],['topics','专题',TOPICS.length],['practice','实践',PRACTICES.length],['skills','群友的工具'],['timeline','讨论编年'],['questions','未完的问题'],['shelf','资料架'],['saved','我的收藏',savedEntries().length],['about','关于观澜']]
+    const links=[['overview','本期封面'],['read','找难题',Object.keys(data.lessons).length],['tools','会员教程',data.guides.filter(g=>g.product).length],['recent','近期手记',recent.items.length],['debates','讨论',stories.length],['archive','术语与档案'],['people','群友',voices.length],['topics','专题',TOPICS.length],['practice','实践',PRACTICES.length],['skills','群友的工具'],['timeline','讨论编年'],['questions','未完的问题'],['shelf','资料架'],['saved','我的收藏',savedEntries().length],['about','关于观澜']]
     const dark=root.classList.contains('dark')
     menu.innerHTML=`<div class="menu-links">${links.filter(([key])=>key!=='recent'||recent.items.length).map(([key,label,n])=>to(key,label+(n?`<small>${n}</small>`:''))).join('')}</div>
       <div class="menu-end">${out('https://www.zz-home.site/','ZZ Home')}${action('theme',dark?'浅色模式':'深色模式',dark?'sun':'moon')}</div>`
@@ -130,6 +130,14 @@
     $('launch').setAttribute('aria-expanded','false')
     if(focus)$('launch').focus({preventScroll:true})
   }
+  // Quoted speech and editorial headlines are distinct on every surface.
+  function onTheRiver(p){
+    if(!p.line)return {text:plain(p.profile.title),
+      source:['unmatched','quiet'].includes(p.profile.kind)?'河边小像':'AI 解读'}
+    const date=p.selected.time.slice(0,10)
+    return {text:`“${plain(p.line)}”`,
+      source:`<time datetime="${date}">${shortDate(date)}</time>${data.captions[p.key]?' · '+plain(data.captions[p.key]):''}`}
+  }
   function letter(){
     const index=(chapter*4+2*(1-pair)+letterIndex++)%voices.length
     const p=entry(voices[index].id),letter=$('letter')
@@ -139,8 +147,7 @@
       {opacity:1,transform:'translateY(0) rotate(0)'}
     ],{duration:420,easing:'cubic-bezier(.18,.69,.31,1)'})
     $('launch').setAttribute('aria-expanded','true')
-    const caption=p.ask?plain(p.ask):p.line?`“${plain(p.line)}”`:plain(p.tag)
-    const source=p.ask?'编者提问':!p.line?'编者选题':`<time>${shortDate(p.selected.time.slice(0,10))}</time>${data.captions[p.key]?' · '+plain(data.captions[p.key]):''}`
+    const {text:caption,source}=onTheRiver(p)
     letter.innerHTML=action('close-letter','','close','aria-label="收起纸条"','round')+
       to(p.href,`${caption}<span class="by">${face(p.id)}${shortName(p)} ${source}${ico('right')}</span>`)
   }
@@ -148,13 +155,12 @@
     const p=entry(banks[chapter].voices[idx].id)
     const a=$(id)
     a.href='#'+p.href
-    a.title=p.name+' · '+p.tag
+    a.title=p.name+' · '+p.profile.title
     a.classList.toggle('is-long',['p_longnick','p_xunfeng','p_iceamericano','p_yourset','p_tianzhi','p_jiayue','p_recover'].includes(p.id))
-    const text=p.ask?plain(p.ask):p.line?`“${plain(p.line)}”`:plain(p.tag)
-    const source=p.ask?'编者提问':p.line?`<time datetime="${p.selected.time.slice(0,10)}">${shortDate(p.selected.time.slice(0,10))}</time>${data.captions[p.key]?' · '+plain(data.captions[p.key]):''}`:'编者选题'
+    const {text,source}=onTheRiver(p)
     a.innerHTML=face(p.id)+`<span class="who"><b><span>${shortName(p)}</span>${ico('right')}</b><span class="say">${text}</span><span class="source-date">${source}</span></span>`
     $(actor).href=a.getAttribute('href')
-    $(actor).title=p.ask?'看小像 · '+p.name:p.line?'读'+p.name+'的原话':'看画页 · '+p.name
+    $(actor).title='群友画像 · '+p.name
   }
   function paintChapter(changed=false){
     const main=route==='overview'
@@ -192,8 +198,8 @@
     $('number').setAttribute('aria-label',$('number').textContent+' · 回到本期封面')
     $('readnow').href='#'+entry(g.read).href
     $('readnow').innerHTML=(main?'读这一篇，算一算':'读这一篇')+ico('right')
-    $('get-sheet').href=main?'#sheet/review':'#'+entry(g.read).href+'/method'
-    $('get-sheet').textContent=main?'只拿交接单':'直接看办法'
+    $('quick-link').href='#'+entry(g.read).href+(main?'/voices':'/method')
+    $('quick-link').textContent=main?'看群聊原话':'直接看办法'
     $('voices').innerHTML=ico(main?'plane':'swap')+(main?'看群友':'换两位')
     if(changed){reveal($('west'));reveal($('east'))}
     closeLetter(false);letterIndex=0
@@ -213,8 +219,8 @@
   $('next').addEventListener('click',()=>changeChapter(1))
   $('voices').addEventListener('click',()=>changeChapter(0))
 
-  const attribution='引语来自逐条档案或经核对的群聊节选。不同日期的发言按话题并列。小像以物件代称群友，问题由编辑拟写。所有画像均为 AI 创作，样貌为虚构。'
-  const section=(title,body,link='',cls='')=>`<section class="section ${cls}"><div class="section-head"><h2>${cls==='people-chapter'?'<span>'+plain(title).replace('，','，</span><wbr><span>')+'</span>':plain(title)}</h2>${link}</div>${body}</section>`
+  const attribution='匿名画像以画里的物件代称。插画中的样貌均为虚构。'
+  const section=(title,body,link='',cls='')=>`<section class="section ${cls}"><div class="section-head"><h2>${plain(title)}</h2>${link}</div>${body}</section>`
   const intro=(title,text='',tail='')=>`<header class="head"><h1 tabindex="-1">${plain(title)}</h1>${text?`<p>${plain(text)}</p>`:''}${tail}</header>`
   const disclosure=(title,html)=>`<details class="fold"><summary>${plain(title)}</summary><div>${html}</div></details>`
   function row(id){
@@ -222,16 +228,15 @@
     if(!q)return ''
     const second=q.reading?`<span class="sub">${plain(q.reading.answer)}</span>`:q.kind==='讨论'?`<span class="sides"><span>${plain(q.a)}</span><span>${plain(q.b)}</span></span>`:
       q.kind==='近况'?`<span class="sub">${plain(q.lead)}</span>`:
-      q.kind==='群友'?`<span class="sub">${plain(q.line||q.tag)}</span>`:''
-    const label=q.reading?.concept||q.category||q.task||q.date||q.tag||''
+      q.profile?`<span class="sub">${plain(q.profile.title)}</span>`:''
+    const label=q.profile?'群友画像':q.reading?.concept||q.category||q.task||q.date||q.tag||''
     return to(q.href,`<span class="row-main"><span class="num">${plain(label)}</span><strong>${plain(q.title)}</strong></span>${second}${ico('right')}`,'row'+(second?' has-aside':''))
   }
   const list=items=>`<div class="list">${items.map(item=>row(typeof item==='string'?item:item.id)).join('')}</div>`
   function tile(id){
     const p=entry(id)
-    return to(p.href,`${face(id)}<strong>${plain(p.name)} ${ico('right')}</strong><span class="sub">${plain(p.tag)}</span>`,'tile')
+    return `<li>${to(p.href,`${face(id)}<span><b>${plain(p.name)}</b><span>${plain(p.profile.title)}</span></span>`,'tile')}</li>`
   }
-  const groupLine=ids=>`<div class="portraits">${ids.map(tile).join('')}</div>`
   function citing(q,withName=true){
     const id=publicNames.get(q.speaker)
     const who=withName&&id?to('voice/'+id,face(id)+`<strong>${plain(q.speaker)}</strong> ${ico('right')}`,'citation'):''
@@ -256,42 +261,39 @@
     return `<div class="index-page">${back('overview','两岸')}${intro(title,subtitle)}${body}</div>`
   }
   const debatesPage=()=>indexPage('大家怎么想？','一件事，两种考虑。挑一个你也拿不准的问题。',list(stories))
-  // Keep the filter while visiting a portrait and returning. Index public
-  // wording, including reading tags, without exposing internal identifiers.
-  let peopleTerm=''
+  let peopleTerm='',fromPeople='people'
+  const albumRoutes=['people','speakers','sketches']
+  const byFormat={essay:0,close:1,quiet:2,unmatched:2}
+  const albumItems=key=>{
+    const matches=key==='speakers'?PEOPLE:key==='sketches'?cameos:[...PEOPLE,...cameos]
+    return matches.map(p=>entry(p.id)).sort((a,b)=>byFormat[a.profile.kind]-byFormat[b.profile.kind])
+  }
   function filterPeople(input){
     peopleTerm=input.value
-    const normalized=peopleTerm.toLocaleLowerCase().trim()
-    const terms=normalized.split(/\s+/)
+    const normalized=peopleTerm.toLocaleLowerCase().trim(),terms=normalized.split(/\s+/)
     const exact=normalized&&voices.find(v=>entry(v.id).name.toLocaleLowerCase()===normalized)
     let count=0
-    for(const section of page.querySelectorAll('.people-chapter')){
-      let found=0
-      for(const tile of section.querySelectorAll('.tile')){
-        const p=entry(tile.hash.split('/')[1]),mark=data.perspectives[p.id]
-        const words=[p.name,p.tag,p.cue,p.ask,p.note,p.tip,mark?.ask,mark?.limit,
-          ...p.quotes?.map(q=>q.excerpt)||[],...mark?.evidence.map(v=>v[1])||[]].filter(Boolean).join(' ').toLocaleLowerCase()
-        tile.hidden=exact?exact.id!==p.id:!terms.every(t=>words.includes(t))
-        if(!tile.hidden)found++
-      }
-      section.hidden=!found
-      count+=found
+    for(const tile of page.querySelectorAll('.gl-people .tile')){
+      const p=entry(tile.hash.split('/')[1])
+      const words=[p.name,p.tag,p.profile.title,...p.profile.paragraphs,...p.quotes?.map(q=>q.excerpt)||[]].join(' ').toLocaleLowerCase()
+      const hide=exact?exact.id!==p.id:!terms.every(t=>words.includes(t))
+      tile.parentElement.hidden=hide
+      if(!hide)count++
     }
-    const state=$('people-hits')
-    state.textContent=!terms[0]?'':count?'匹配 '+count+' 幅画。':'这一册里没找到。换个短一点的词，或试试「全部」。'
+    $('people-hits').textContent=!terms[0]?'':count?'找到 '+count+' 位。':'没有找到。试试短一点的词，或切到「全部」。'
   }
   page.addEventListener('input',e=>{if(e.target.id==='filter-people')filterPeople(e.target)})
   function peoplePage(){
-    const options=[['people','全部',voices.length],['speakers','画中人',PEOPLE.length],['sketches','小像',cameos.length]]
-    const filters=`<label class="query person-query">${ico('search')}<input type="search" id="filter-people" maxlength="80" autocomplete="off" aria-label="找一位群友" placeholder="搜名字、做法或一句话"></label>
-      <p id="people-hits" role="status" class="caption"></p>
+    const options=[['people','全部',voices.length],['speakers','署名',PEOPLE.length],['sketches','匿名',cameos.length]]
+    return `<div class="gl-directory">${back('overview','本期封面')}
+      <header class="gl-head"><h1 tabindex="-1">群友画像</h1>
+        <label class="gl-find">${ico('search')}<input type="search" id="filter-people" maxlength="80" autocomplete="off" aria-label="找一位群友" placeholder="搜名字或一句话"></label></header>
+      <p class="gl-intro">AI 逐人读群聊，从说话习惯写到思考方式。</p>
       <nav class="album" aria-label="画册分类">${options.map(([key,label,n])=>
-      `<a href="#${key}"${route===key?' aria-current="page"':''}>${label} <small>${n}</small></a>`).join('')}</nav>`
-    const groups=route==='speakers'?spoken:route==='sketches'?sketches:[...spoken,...sketches]
-    const heading=route==='speakers'?'从一句话、一件事，看看每个人给讨论带来了什么。':route==='sketches'?'用一件小物代称一位群友。画面是想象，问题由编辑拟写。':'从一个问题找到一位群友。画中人旁附有出处，匿名小像用一件小物代称。'
-    return indexPage('两岸的人',heading,filters+groups.map(b=>
-      section(b.title,groupLine(b.voices.map(v=>v.id)),more('bank/'+(banks.indexOf(b)+1)+'/1','去河边'),'people-chapter')).join('')+
-      `<p class="meta">${attribution}</p>`)
+        `<a href="#${key}"${route===key?' aria-current="page"':''}>${label} <small>${n}</small></a>`).join('')}</nav>
+      <p id="people-hits" role="status" class="caption"></p>
+      <ul class="people-chapter gl-people">${albumItems(route).map(v=>tile(v.id)).join('')}</ul>
+      <p class="meta">${attribution} ${more('about','关于解读')}</p></div>`
   }
   function topicsPage(){
     return indexPage('按话题读','点开一个问题，先读导语，再听当时的人怎么说。',
@@ -302,54 +304,10 @@
     if(!recent.items.length)return indexPage('早期讨论','本期收录至 '+editionDate()+'。',list(stories))
     return indexPage('最近聊到','整理至 '+editionDate()+'。挑一件你也遇过的小事，看看别人怎么试的。',list(recent.items))
   }
-  function sketchPage(p){
-    const g=banks[p.g],others=g.voices.map(v=>v.id).filter(k=>k!==p.id)
-    const number=cameos.findIndex(v=>v.id===p.id)+1
-    const path='bank/'+(p.g+1)+'/'+(Math.floor(p.i/2)+1)
-    return `<article class="profile drawing">
-      ${toolsBar(p,'sketches','全部小像')}
-      <div class="portrait">
-        ${face(p.id)}
-        <div>
-          <div class="kicker">河边小像 <i></i> ${two(number)} / ${cameos.length}</div>
-          <h1 tabindex="-1">${plain(p.name)}</h1>
-          <p>${plain(p.cue)}</p>
-          ${p.note?`<p class="context"><b>发言摘意</b>${plain(p.note)}</p>`:''}
-          <div class="sketch-question"><span>编者提问</span><p class="spoken">${plain(p.ask)}</p></div>
-          ${more(path,'回到这幅画里')}
-        </div>
-      </div>
-      <p class="meta">用画里的物件代称一位群友，样貌为虚构。${p.note?'摘意只描述这次讨论。例子和选读由编辑补充。':'可用的文字还不够，这里只留一幅画和编者的问题。'}所选文章不指认这位群友。</p>
-      <div class="column">
-        ${p.tip?`<section class="insight"><h2>${plain(p.tag)}</h2><p class="caption">编者举例</p><p>${plain(p.tip)}</p></section>`:''}
-        ${section('顺着问题读',list([p.article||g.read]))}
-        ${section('同一幅画里',groupLine(others),'','companions')}
-      </div>
-      ${nextTo(cameos,p.id,'幅小像')}
-    </article>`
-  }
-  function voicePage(p){
-    const g=banks[p.g],others=g.voices.map(v=>v.id).filter(k=>k!==p.id)
-    const related=TOPICS.filter(t=>t.quotes.some(q=>q.speaker===p.name))
-    return `<article class="profile">
-      ${toolsBar(p,'people','所有群友')}
-      <div class="portrait">
-        ${face(p.id)}
-        <div>
-          <div class="kicker">群友 <i></i> ${p.line?'原文节选 · '+shortDate(p.selected.time.slice(0,10)):'编者留白'}</div>
-          <h1 tabindex="-1">${plain(p.name)}</h1>
-          ${p.line?`<p class="spoken">“${plain(p.line)}”</p>`:''}
-          ${more('bank/'+(p.g+1)+'/'+(Math.floor(p.i/2)+1),'回到这幅画里')}
-        </div>
-      </div>
-      <p class="meta">插画由 AI 绘制，样貌为虚构。${p.line?'下文是对发言的编辑解读，可以更正或补充。':'暂不刊登个人发言，下方只保留编辑选题。'}</p>
-      <div class="column">
-        ${reading.perspective(p)}
-        ${related.length?section('相关话题',list(related)):''}
-        ${section(g.title,groupLine(others),'','companions')}
-      </div>
-      ${nextTo(voices,p.id,'位群友')}
-    </article>`
+  function personPage(p){
+    const group=albumItems(fromPeople)
+    const next=group[(group.findIndex(v=>v.id===p.id)+1)%group.length]
+    return reading.perspective(p,entry(next.id),fromPeople)
   }
   function topicPage(q){
     if(q.reading)return reading.article(q)
@@ -371,7 +329,7 @@
       <ol class="steps">${q.steps.map(s=>`<li>${plain(s)}</li>`).join('')}</ol>
       ${q.link?out(q.link,'查看项目'):''}
       ${section('用一个例子试试',list([q.article]))}
-      ${more('sheet/'+reading.lessonFor(q.article).id,'拿一张工作表')}
+      ${more('sheet/'+reading.lessonFor(q.article).id,'试着做一次')}
       ${nextTo(PRACTICES,q.id,'个办法')}
     </article>`
   }
@@ -392,8 +350,8 @@
       ${section('这里怎样整理',`<div class="prose">
         <p>${recent.items.length?'近期手记整理至 '+editionDate()+'，只保留问题、做法和分歧。':''}本期基于 25,170 条群内记录选编，包含系统消息和非文字消息。选题和个人解读都不代表全体共识。</p>
         <p>${attribution} 现在的判断也可能和当时不同。逐条档案可打开公开条目核对。近期引语来自原记录的连续节选，甲乙丙丁只在各自话题内有效。没有合适原话时用转述或留白。</p>
-        <p>正文、算例和提问由编辑整理。跨日的对读是编辑的选择，不表示发言者在互相回应。发言标记描述可观察的提问、做法、判断与修正，样本不足时不推断个人特征。</p>
-        <p>目录收录群内 14 次 PDF 分享，合并重复文件后共 13 份。导读的标题有些按用途改写，页码按当时版本标注。未公开的原件不随页面分发。</p>
+        <p>读画像时，可以把它当成一次有依据、也可能出错的阅读。按发言账号，我们整理出 48 份材料，共 20,821 条含本人正文的消息。回复只计算本人新写的部分，不把被引用的话算给回复者。每个人单独交给一个 GPT 会话，分段读本人发言，再回看相关对话。先看这个人怎样说话，再找能支持或推翻第一印象的具体事例。能核对的只有一次对话，就只写这一次。认不准署名就不署名。网站收录的原话是节选，分析时还读了未公开的发言。</p>
+        <p>群里分享过 14 次 PDF，合并相同文件后共 13 份。会员教程保留分享时的版本和页码，公开副本隐去个人信息。其余资料有的可直接下载，有的只提供出处或导读。</p>
         <p>不公开整份聊天记录或私人备注。浏览、搜索和收藏都在你的设备上完成，收藏只保存在当前浏览器。</p>
         <p>如果一段话需要更正或撤下，请私下联系群主，附上页面链接和所在段落。一般勘误也可通过 ${out(repo+'ai-spark/issues','项目反馈')} 提交，请勿在公开页面留下隐私。</p>
       </div>`)}
@@ -456,6 +414,7 @@
     ...TIMELINE.map(t=>['timeline',t.title,t.desc,'编年']),
     ...OPEN_QUESTIONS.map(t=>['questions',t.q,t.tag,'问题']),
     ...SHARED_RESOURCES.map(t=>['archive',t.title,'手边的工具','资源']),
+    ['tools','会员教程 · PDF 下载','订阅 会员 下载 安装 教程 攻略 ChatGPT Pro Plus Claude Magpie Gemini Google AI Ultra 5x 付款 礼品卡 PDF','群文件'],
     ['shelf','群里分享的 PDF','Claude ChatGPT Pro Gemini Ultra PDF 读物','资料'],
     ['skills','aptum 与 temper','适其人 适其事 适其言 淬炼','工具']
   ]
@@ -474,10 +433,11 @@
     $('matches').textContent=num?'找到 '+num+' 项':'没有找到。换个短一点的词试试？'
     const match=(route,title,sub,kind)=>to(route,`<span><small>${plain(kind)}</small><strong>${plain(title)}</strong><span class="sub">${plain(sub)}</span></span>${ico('right')}`,'result')
     const render=hits.map(q=>{
-      const part=q.reading?.answer||q.quotes?.find(v=>accepts(v.excerpt.toLocaleLowerCase()))?.excerpt||q.lead
+      const part=q.profile?.title||q.reading?.answer||q.quotes?.find(v=>accepts(v.excerpt.toLocaleLowerCase()))?.excerpt||q.lead
       return match(q.href,q.title,part,q.kind)
     })
-    $('found').innerHTML=render.join('')+rest.map(v=>match(...v)).join('')+out('search/?q='+encodeURIComponent(query),'在早期档案里找')
+    const start=rest.filter(v=>v[0]==='tools').map(v=>match(...v)).join('')
+    $('found').innerHTML=start+render.join('')+rest.filter(v=>v[0]!=='tools').map(v=>match(...v)).join('')+out('search/?q='+encodeURIComponent(query),'在早期档案里找')
   }
   const savePage=()=>`<div class="column">${back('overview','两岸')}${intro('我的收藏','保存在当前浏览器里，换设备前可以先导出。')}<div id="saved-list"></div></div>`
   function renderSaved(){
@@ -490,7 +450,7 @@
     const body=savedEntries().map(q=>{
       const richer=reading.exportLines(q)
       if(richer)return ['## '+q.title,'https://www.zz-home.site/ai-spark/#'+q.href,...richer].filter(Boolean).join('\n\n')
-      const excerpt=q.kind==='小像'?[q.tip&&'编者举例 · '+q.tip]:q.quotes?.map(v=>v.speaker+' · '+v.time+'\n> '+v.excerpt+(v.context?'\n\n'+v.context:''))||q.steps||q.paragraphs||[]
+      const excerpt=q.quotes?.map(v=>v.speaker+' · '+v.time+'\n> '+v.excerpt+(v.context?'\n\n'+v.context:''))||q.steps||q.paragraphs||[]
       return ['## '+q.title,'https://www.zz-home.site/ai-spark/#'+q.href,q.lead,...excerpt,q.ask&&'编者提问 · '+q.ask].filter(Boolean).join('\n\n')
     })
     const url=URL.createObjectURL(new Blob(['# 观澜 · 我的收藏\n\n'+body.join('\n\n')+'\n'],{type:'text/markdown;charset=utf-8'}))
@@ -510,7 +470,7 @@
     debates:debatesPage,topics:topicsPage,people:peoplePage,speakers:peoplePage,sketches:peoplePage,practice:practicesPage,
     recent:recentPage,search:findPage,saved:savePage,skills,questions,timeline,about
   }
-  const articles={voice:voicePage,sketch:sketchPage,story:reading.article,topic:topicPage,method:methodPage,
+  const articles={voice:personPage,sketch:personPage,story:reading.article,topic:topicPage,method:methodPage,
     recent:reading.article,guide:reading.guide,sheet:reading.sheet}
   function currentKey(){
     try{return decodeURIComponent(location.hash.slice(1))||'overview'}catch{return 'overview'}
@@ -533,11 +493,15 @@
     }
     const [kind,id,side]=key.split('/')
     if(!first&&key!==route)positions.set(route,scrollY)
-    const previous=route
-    const readingNode=page.querySelector('.reading')
+    const previous=route,previousAlbum=fromPeople
+    if(['voice','sketch'].includes(kind)){
+      if(albumRoutes.includes(previous))fromPeople=previous
+      else if(!/^(voice|sketch)\//.test(previous))fromPeople='people'
+    }
+    const readingNode=page.querySelector('.reading,.profile')
     if(readingNode&&previous!==key){
       previousArticles.delete(previous)
-      previousArticles.set(previous,{node:readingNode,scroll:scrollY,focus:document.activeElement})
+      previousArticles.set(previous,{node:readingNode,scroll:scrollY,focus:document.activeElement,album:previousAlbum})
       while(previousArticles.size>8)previousArticles.delete(previousArticles.keys().next().value)
     }
     const snapshot=!first&&previous!==key&&followed!==key&&previousArticles.get(key)
@@ -552,7 +516,7 @@
     cover.hidden=!atHome
     page.hidden=atHome
     for(const link of document.querySelectorAll('.tabs a')){
-      if((link.hash==='#read'&&['path','story','topic','recent'].includes(kind))||(link.hash==='#tools'&&['sheet','guide','shelf'].includes(kind))||link.hash.slice(1)===key||(link.hash==='#people'&&['sketches','speakers','sketch','voice'].includes(kind))||(link.hash==='#recent'&&kind==='recent'))link.setAttribute('aria-current','page')
+      if((link.hash==='#read'&&['path','story','topic','recent','sheet'].includes(kind))||(link.hash==='#tools'&&kind==='guide'&&entry(id)?.product)||link.hash.slice(1)===key||(link.hash==='#people'&&['sketches','speakers','sketch','voice'].includes(kind))||(link.hash==='#recent'&&kind==='recent'))link.setAttribute('aria-current','page')
       else link.removeAttribute('aria-current')
     }
     if(atHome){
@@ -567,8 +531,10 @@
       const valid=q&&(q.href===key||anchor)&&Object.hasOwn(articles,kind)
       const trail=kind==='path'&&!side&&reading.pathPage(id)
       const staying=valid&&q.reading&&page.querySelector('.reading')&&previous.split('/').slice(0,2).join('/')===q.href
-      if(snapshot)page.replaceChildren(snapshot.node)
-      else if(!staying){
+      if(snapshot){
+        if(snapshot.node.matches('.profile'))fromPeople=snapshot.album
+        page.replaceChildren(snapshot.node)
+      }else if(!staying){
         page.innerHTML=trail|| (valid?articles[kind](q):
           Object.hasOwn(routes,key)?routes[key]():indexPage('这一页没找到','可以回到河边，也可以搜一搜原来的题目。',more('search','搜索观澜')))
         reading.apply()
@@ -649,7 +615,33 @@
     if(!e.viewTransition||!e.activation?.entry.url)return
     if(new URL(e.activation.entry.url).pathname!=='/')e.viewTransition.skipTransition()
   })
-  window.addEventListener('hashchange',()=>navigate())
+  // Move just the drawing between matching public entries. Navigation,
+  // history and focus all settle synchronously, even on interrupted moves.
+  function portraitAnchor(key,other){
+    if(albumRoutes.includes(key)&&/^(voice|sketch)\//.test(other)){
+      const tile=[...page.querySelectorAll('.gl-people a')].find(a=>a.hash==='#'+other)
+      return tile?.querySelector('.face')
+    }
+    if(!/^(voice|sketch)\//.test(key))return
+    const next=page.querySelector('.gl-ferry')
+    if(next?.hash==='#'+other)return next.querySelector('.gl-boat')?.parentElement.nextElementSibling
+    return page.querySelector('.gl-open .face')
+  }
+  window.addEventListener('hashchange',()=>{
+    const prev=route,key=currentKey()
+    // Immediate Back can coalesce two hash changes before this listener runs.
+    // Keep the original article and its open discussion in that case.
+    if(key===prev){followed='';return}
+    const moves=animation.matches&&[prev,key].every(k=>albumRoutes.includes(k)||/^(voice|sketch)\//.test(k))
+    const from=moves&&portraitAnchor(prev,key)?.getBoundingClientRect()
+    navigate()
+    if(!from?.width||from.bottom<=0||from.top>=innerHeight)return
+    const target=portraitAnchor(key,prev),to=target?.getBoundingClientRect()
+    if(!target?.animate||!to?.width||to.bottom<=0||to.top>=innerHeight)return
+    const x=from.left+from.width/2-to.left-to.width/2,y=from.top+from.height/2-to.top-to.height/2
+    target.animate([{transform:`translate(${x}px,${y}px) scale(${from.width/to.width})`},{transform:'none'}],
+      {duration:560,easing:'cubic-bezier(.22,.75,.25,1)'})
+  })
   window.addEventListener('storage',e=>{
     if(e.key==='aispark_saved_v2'||e.key===null){
       saved=readSaved();showSaved()

@@ -2,7 +2,7 @@
 function createReadingRoom(api){
   const {data,page,entry,index,ico,plain,to,out,more,back,action,face,shortName,
     section,list,intro,toolsBar,disclosure,indexPage,notify}=api
-  const {lessons,paths,citations,exchanges,issue,guides,references,perspectives,verified}=data
+  const {lessons,paths,citations,exchanges,issue,guides,references,verified}=data
   const labs=createExperiments(api)
   const site='https://www.zz-home.site/ai-spark/'
   const two=n=>String(n).padStart(2,'0')
@@ -34,6 +34,7 @@ function createReadingRoom(api){
   }
   const scenarios=[...paths,{id:'review',tool:'五行交接单',fields:issue.form,ids:['R05'],intro:'每份稿子只附五行，接手的人可以直接从最需要判断的地方看起。'}]
   index(guides.map(g=>({...g,task:g.pages+' 页 · '+g.type})),'导读','guide')
+  for(const g of guides)if(g.product)entry(g.id).search+=' 订阅 会员 下载 安装 教程 '+(g.id==='P03'?'gemini ':'')+g.product.toLowerCase()
   index(scenarios.map(g=>({id:g.id,title:g.tool,lead:g.intro,fields:g.fields,task:'可填写 · 可打印'})),'工具','sheet')
   for(const [id,l] of Object.entries(lessons)){
     const q=entry(id)
@@ -46,10 +47,11 @@ function createReadingRoom(api){
     }
     q.search+=' '+q.title.toLocaleLowerCase()
   }
-  for(const [id,p] of Object.entries(perspectives)){
+  for(const [id,profile] of Object.entries(data.profiles)){
     const q=entry(id)
-    q.search+=' '+JSON.stringify([p,p.evidence.map(([key])=>display(key).value)]).toLocaleLowerCase()
-    q.tag=p.tag
+    q.profile=profile
+    q.lead=profile.title
+    q.search+=' '+[profile.title,...profile.paragraphs].join(' ').toLocaleLowerCase()
   }
   const articleArt={
     D11:'p_beiyu',R18:'s_ruler',R05:'s_wire',R07:'s_toolbox',R16:'s_lunch',T09:'p_shudu',
@@ -76,7 +78,7 @@ function createReadingRoom(api){
   },{threshold:.85}):null
   function followBoat(){
     sail?.disconnect()
-    const ferry=page.querySelector('.next-reading .ferry:not(.sail)')
+    const ferry=page.querySelector('.next-reading .ferry:not(.sail),.gl-boat:not(.sail)')
     if(!ferry)return
     if(sail)sail.observe(ferry)
     else ferry.classList.add('sail')
@@ -85,9 +87,9 @@ function createReadingRoom(api){
     return `<section class="stuck"><div><h2>你现在卡在哪儿？</h2>${more('read','找其他难题')}</div>
       <ul>${issue.shortcuts.map(([id,t])=>`<li>${to(routeOf(id),plain(t)+ico('right'))}</li>`).join('')}</ul></section>
       <section class="way"><h2>也可以从上游读起</h2><p>沿着一件事往下走。从还没想清楚，一直读到交到别人手里。</p>${course()}</section>
-      <section class="take"><div><h2>手边有件活？</h2><p>拿一张空表边做边填，或翻翻大家分享的读物。</p>
-        <div>${more('tools','拿工具') }${more('shelf','找 PDF')}</div></div>
-        <a class="gather" href="#people" aria-label="看群友的做法">${['p_ste','p_linshiyu','p_beiyu','p_ida'].map(face).join('')}</a>
+      <section class="take"><div><h2>谁说的这句话？</h2><p>从群友常说的一句话，读到他们怎么拿主意，又会在哪儿犯难。</p>
+        <div>${more('people','读群友画像') }${more('tools','会员教程 PDF')}</div></div>
+        <a class="gather" href="#people" aria-label="读群友画像">${['p_ste','p_linshiyu','p_beiyu','p_ida'].map(face).join('')}</a>
       </section><p class="meta">观澜 · AI Sparks　整理至 2026 年 12 月 26 日　${link('about','怎样核对引语')}</p>`
   }
   function skim(ids,detail=false){
@@ -104,7 +106,7 @@ function createReadingRoom(api){
       <div class="stations">${paths.map(p=>`<section data-shelf="${p.id}">
         <div class="station-head"><h2>${to('path/'+p.id,plain(p.title))}</h2>${more('path/'+p.id,'按顺序读')}</div>
         ${skim(p.ids)}</section>`).join('')}</div>
-      <div class="endlinks">${more('recent','近期讨论') }${more('topics','全部旧专题') }${more('tools','工具和资料')}</div></div>`
+      <div class="endlinks">${more('recent','近期讨论') }${more('topics','全部旧专题') }${more('tools','会员教程 PDF')}</div></div>`
   }
   function pathPage(id){
     const p=routes.get(id)
@@ -290,7 +292,7 @@ function createReadingRoom(api){
     </section>
     <nav class="next-reading" aria-label="继续阅读">
       ${stop>=0?course({at:stop,compact:true,advance:true}):''}
-      ${last?to('tools','<span>沿河终点 · 带到手边</span><b>拿一张表，试一次 '+ico('right')+'</b>'):tail?follows(nextWalk?'沿河下一站 · '+nextWalk.label:'同一主题，下一篇',tail):to('read','<span>这组读完了</span><b>再选一个问题 '+ico('right')+'</b>')}
+      ${last?to('tools','<span>群里分享的 PDF</span><b>下载和订阅 AI 会员 '+ico('right')+'</b>'):tail?follows(nextWalk?'沿河下一站 · '+nextWalk.label:'同一主题，下一篇',tail):to('read','<span>这组读完了</span><b>再选一个问题 '+ico('right')+'</b>')}
       ${second?follows('也可以读',second):more('read','其他主题')}
     </nav>`
   }
@@ -314,56 +316,102 @@ function createReadingRoom(api){
       ${special?feature():chapterBody(q)}
       ${conclusion(q)}</article>`
   }
-  function perspective(p){
-    const record=perspectives[p.id]
-    const ids=record.evidence.map(([key])=>key)
-    const marks=[...new Set(record.evidence.map(([,mark])=>mark))]
-    const distinct=Object.values(lessons).flatMap((l,i)=>l.quotes.some(z=>ids.includes(z.key))?[Object.keys(lessons)[i]]:[])
-    const topics=[...new Set([record.article,...distinct])]
-    return `<section class="insight">
-      <h2>${plain(record.tag)}</h2>
-      <p>${plain(record.gift)}</p>
-      ${record.evidence.length?`<aside class="unknown"><h3>这些话还不能说明什么？</h3><p>${plain(record.limit)}</p></aside>`:''}
-      <div class="ask-next"><span class="rubric">编者想接着问</span><p>${plain(record.ask)}</p></div>
-      ${record.evidence.length?`<h2>从哪几句读出来的</h2>
-      <p class="caption">${record.evidence.length} 处节选 · ${marks.join('、')}。同一条发言可能摘录多处。标记只描述选中的发言。</p>
-      ${sequence(inOrder(record.evidence,e=>e[0]).map(([key,mark],i,rows)=>sourceLine({key},{portrait:false,mark,follows:i>0&&rows[i-1][1]===mark&&isContinuation(rows[i-1][0],key)})))}`:''}
-      ${section('带着这个问题读',list(topics))}
-    </section>`
+  const stream='<span class="gl-river" aria-hidden="true"></span>'
+  const excerpts=p=>(p.quotes||[]).filter(q=>!p.quotes.some(v=>
+    q.time.slice(0,16)===v.time.slice(0,16)&&v.excerpt.length>q.excerpt.length&&v.excerpt.includes(q.excerpt)))
+    .sort((a,b)=>a.time.localeCompare(b.time))
+  const attribution=s=>`<time datetime="${plain(s.time.replace(' ','T'))}">${plain(s.time.replace(/^2026-/, '').replaceAll('-','.').slice(0,11))}</time>
+    ${s.origin==='archive'?out(site+s.route,'逐条档案'):'群聊原文节选'}`
+  function evidenceNote(s){
+    return `<figure><blockquote>${plain(s.excerpt)}</blockquote><figcaption>${attribution(s)}</figcaption>
+      ${s.context?`<p>${plain(s.context)}</p>`:''}</figure>`
+  }
+  const quoteText=s=>/^“.*”$/s.test(s)?plain(s):'“'+plain(s)+'”'
+  function conversation(keys,active){
+    return `<ol class="gl-chat" aria-label="当时的讨论节选">${keys.map(k=>{
+      const s=citations[k]
+      return `<li${k===active?' class="gl-here"':''}><div>${s.person===citations[active].person?`<b>${plain(s.speaker)}</b>`:link('voice/'+s.person,s.speaker)}
+        <time datetime="${plain(s.time.replace(' ','T'))}">${plain(s.time.slice(11))}</time>
+        ${out(site+s.route,'出处')}</div><blockquote>${plain(s.excerpt)}</blockquote></li>`
+    }).join('')}</ol>`
+  }
+  function perspective(p,next,backRoute){
+    const {title,kind,paragraphs,read}=p.profile
+    const refs=excerpts(p)
+    const cue=p.profile.pull
+    const highlight=cue&&citations[cue.key]
+    const rest=refs.filter(s=>!highlight||s.time!==highlight.time||s.excerpt!==highlight.excerpt)
+    const path='bank/'+(p.g+1)+'/'+(Math.floor(p.i/2)+1)
+    const turns=cue&&data.dialogues?.find(group=>group.includes(cue.key))
+    const pull=highlight?`<details class="gl-pull"><summary><span>${quoteText(highlight.excerpt)}</span>
+      <small>${turns?'看当时的对话':'原话出处'} ${ico('right')}</small></summary><div>${turns?
+        `<span>${plain(prettyDate(highlight.time))} · 群聊节选</span>${conversation(turns,cue.key)}`:
+        attribution(highlight)+(highlight.context?`<p>${plain(highlight.context)}</p>`:'')}</div></details>`:''
+    const body=paragraphs.map((s,i)=>`<p>${plain(s)}</p>${i+1===cue?.after?pull:''}`).join('')
+    const note=p.profile.basis==='topics'?(p.kind==='小像'?
+      'AI 根据核对过的几场讨论重写，原话已转述，物件是这位群友的代称。':
+      'AI 根据核对过的几场讨论重写。文中转述了对话，引语限已公开的部分。'):
+      ['quiet','unmatched'].includes(kind)?'':p.kind==='小像'?'用画里的物件代称这位群友，文中转述了当时的对话。':'AI 根据群内发言和上下文撰写。文中叙述是解读，插画为虚构。'
+    return `<article class="profile${p.kind==='小像'?' drawing':''}">
+      ${toolsBar(p,backRoute,'群友画像')}
+      <header class="gl-open">${stream}${face(p.id)}<h1 tabindex="-1">${plain(p.name)}</h1>
+        <p>${plain(title)}</p></header>
+      <div class="gl-essay">${body}</div>
+      <div class="gl-sign">
+        ${rest.length?`<details class="gl-sources"><summary>${highlight?'再读':'读读'} ${rest.length} 段原话 ${ico('right')}</summary>${rest.map(evidenceNote).join('')}</details>`:''}
+        ${read?to(routeOf(read),`<span>接着读</span><b>${plain(heading(read))}</b>${ico('right')}`,'gl-take'):''}
+        ${note?`<p>${note} ${link('about','如何解读与更正')}</p>`:''}
+        ${more(path,'回到这幅画里')}
+      </div>
+      <a class="gl-ferry" href="#${next.href}">${face(p.id)}
+        <span>${stream}<span class="gl-boat">${boat}</span></span>${face(next.id)}
+        <span class="gl-next"><b>${plain(next.name)} ${ico('right')}</b><span>${plain(next.profile.title)}</span></span>
+      </a></article>`
+  }
+  // PDFs are separate public files. Absolute links keep the offline reader useful.
+  const material=g=>site+'materials/'+g.file
+  const cleanName=g=>(g.product?g.product+' · '+g.subject+(g.id==='P05'?'（初版）':g.id==='P04'?'（修订版）':''):g.title).replaceAll(' / ',' · ')+'.pdf'
+  function pdfActions(g){
+    const title=plain(cleanName(g)),url=plain(material(g))
+    return `<div class="gl-acts"><a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="打开 PDF · ${title}">打开 PDF</a>
+      <a href="${url}" download="${title}" aria-label="下载 ${title}">${ico('download')}下载</a></div>`
   }
   function guide(q){
-    const url=q.file?site+'materials/'+q.file:''
+    const url=q.file?material(q):''
     const pages=q.at.split(/[–、]/)
-    const nav=`<div class="file-links">${url?out(url,'查看公开 PDF · '+q.pages+' 页'):''}
+    const nav=`<div class="file-links">${url?pdfActions(q):''}
       ${q.ref?external(q.ref,false):''}</div>`
     return `<article class="column guide">
-      ${toolsBar(q,'shelf','资料架')}
+      ${q.product?toolsBar(q,'tools','会员教程'):toolsBar(q,'shelf','资料架')}
       <div class="kicker">群内分享 · 2026 年 ${plain(q.date)} · 共 ${q.pages} 页</div>
       ${intro(q.title,q.lead)}
       ${url||q.ref?nav:''}
+      ${q.id==='P05'?more('guide/P04','看 10 月 29 日的修订版'):''}
       <h2>翻到第 ${plain(q.at)} 页</h2>
       <p>${plain(q.kit)}</p>
       ${url?`<div class="page-links">${pages.map(i=>out(url+'#page='+i,'第 '+i+' 页')).join('')}</div>
         <p class="caption">若浏览器从封面打开，请输入上面的页码。</p>`:''}
       ${q.ref==='life'?disclosure('查版本和授权说明',external('lifeRepo')+external('license')):''}
       <aside class="unknown"><h3>读这份资料时</h3><p>${plain(q.limit)}</p>
-      <p>${url?'链接指向本站已有的公开版。':q.ref?'页码对应群内分享版。链接指向作者或机构的公开页面。':'保留阅读方法和原件页码，群内原件没有在这里公开。'}</p></aside>
+      <p>${url?'这里提供群内分享文件的公开副本。':q.ref?'页码对应群内分享版。链接指向作者或机构的公开页面。':'保留阅读方法和原件页码，群内原件没有在这里公开。'}</p></aside>
       <div class="endlinks">${action('clip-tip','复制练习','copy',`data-key="${q.id}"`) }${action('print','打印导读','download')}</div>
       ${section('读一个例子',list([q.article]))}
       ${more('shelf','找其他资料')}</article>`
   }
-  const card=g=>to('guide/'+g.id,`<div><small>${plain(g.date)}　·　${g.pages} 页　·　${g.file?'公开 PDF':g.ref?'作者发布页':'方法摘记'}</small>
-    <b>${plain(g.title)}</b><p>${plain(g.lead)}</p></div>${ico('right')}`,'guide-line')
+  const card=g=>`<div class="guide-line">
+    ${to('guide/'+g.id,`<div><small>${plain(g.date)}　·　${g.pages} 页　·　${g.file?'公开 PDF':g.ref?'作者发布页':'方法摘记'}</small>
+      <b>${plain(g.title)}</b><p>${plain(g.lead)}</p></div>${ico('right')}`,'gl-entry')}
+    ${g.file?pdfActions(g):''}</div>`
   let guideQuery='',guideType='全部',onlyPdf=false
   function library(){
     const types=['全部',...new Set(guides.map(g=>g.type))]
-    return `<div class="catalogue library">${back('tools','工具') }${intro('资料架','从群里分享过的 13 份 PDF 中，挑出值得翻的页，配一件可以动手试的事。')}
+    return `<div class="catalogue library">${back('tools','会员教程') }${intro('资料架','群里分享过的 13 份 PDF。每份都标了可以从哪一页读起。')}
       <label class="query">${ico('search')}<input type="search" id="filter-guides" maxlength="80" aria-label="搜资料" autocomplete="off" placeholder="搜资料、用途或月份"></label>
       <div class="library-filters"><nav class="album" aria-label="资料用途">${types.map(t=>action('filter-type',t,'',`aria-pressed="${t===guideType}" data-type="${t}"`)).join('')}</nav>
         <label class="pdf-only"><input type="checkbox" id="pdf-only"${onlyPdf?' checked':''}>只看可打开的 PDF</label></div>
-      <p class="caption" id="file-count" role="status">13 份导读，其中 5 份可直接读 PDF。相同文件合并日期，同名修订版分开列。</p>
+      <p class="caption" id="file-count" role="status">${guides.length} 份导读，其中 ${guides.filter(g=>g.file).length} 份可直接读 PDF。</p>
       <section class="guide-list" aria-label="资料列表">${guides.map(card).join('')}</section>
-      <div class="endlinks">${more('tools','拿一张工作表') }${more('archive','术语与早期档案')}</div></div>`
+      <div class="endlinks">${more('tools','会员教程 PDF') }${more('archive','术语与早期档案')}</div></div>`
   }
   function filterGuides(){
     guideQuery=page.querySelector('#filter-guides').value
@@ -374,20 +422,32 @@ function createReadingRoom(api){
     page.querySelectorAll('.guide-line').forEach((node,i)=>{
       const g=guides[i]
       const months=(g.date.match(/\d\d\.\d\d/g)||[]).map(d=>parseInt(d,10)+'月')
-      const search=[g.title,g.lead,g.date,...months,g.kit,g.limit,g.type,'pdf',g.file?'公开 原件 可下载':g.ref?'作者发布页':'方法摘记',g.ref?references[g.ref][1]:''].join(' ').toLocaleLowerCase()
+      const search=[g.product,g.subject,g.product?'会员 订阅 下载 安装':'',g.id==='P03'?'Gemini':'',g.title,g.lead,g.date,...months,g.kit,g.limit,g.type,'pdf',g.file?'公开 原件 可下载':g.ref?'作者发布页':'方法摘记',g.ref?references[g.ref][1]:''].join(' ').toLocaleLowerCase()
       node.hidden=(onlyPdf&&!g.file)||(guideType!=='全部'&&g.type!==guideType)||!text.every(w=>w==='公开'?!!g.file:search.includes(w))
       if(!node.hidden){n++;if(g.file)files++}
     })
     page.querySelector('#file-count').textContent=n?n+' 份导读'+(files?'，其中 '+files+' 份可直接读 PDF。':'。'):'没有合适的资料。试试清空搜索或放宽筛选。'
   }
-  const downloads=()=>action('blank-pdf','下载七张空表 · PDF','download','','inklink')
   function tools(){
-    return `<div class="catalogue toolkit">${back('overview','本期封面') }${intro('拿一张，边做边填','先挑一件卡住的事。可以直接填、复制给助手，也可以拿去打印。')}
-      <div class="endlinks">${downloads() }${more('shelf','看 13 份资料')}</div>
-      <div class="forms">${[...scenarios.slice(-1),...paths].map(p=>to('sheet/'+p.id,
-        `<div><b>${plain(p.tool)}</b><span>${plain(p.fields[0])}</span></div>${ico('right')}`,'guide-line')).join('')}</div>
-      ${section('群里常翻的几页', ['P09','P07','P06'].map(k=>card(entry(k))).join(''),more('shelf','全部资料'))}
-      <div class="endlinks">${more('practice','12 个实践办法') }${more('skills','群友的开源工具') }${more('archive','术语与早期档案')}</div></div>`
+    const heading=g=>`<h2>${to('guide/'+g.id,plain(g.product))}</h2>`
+    const details=g=>`<p class="gl-task">${plain(g.subject)}</p><p>${plain(g.label)} · ${g.pages} 页</p>`
+    const feature=id=>{
+      const g=entry(id)
+      return `<li data-guide="${id}">
+        <a class="gl-cover" href="${material(g)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><span></span></a>
+        <div>${heading(g)}${details(g)}${pdfActions(g)}</div></li>`
+    }
+    const extra=id=>{
+      const g=entry(id)
+      return `<li data-guide="${id}"><div>${heading(g)}${details(g)}</div>${pdfActions(g)}</li>`
+    }
+    return `<div class="gl-manuals">${back('overview','本期封面')}
+      <header class="gl-head"><h1 tabindex="-1">会员教程</h1>${more('shelf','全部资料')}</header>
+      <ul class="gl-shelf" aria-label="安装与订阅">${['P01','P04','P03'].map(feature).join('')}</ul>
+      <h2 class="gl-more">Claude 补充资料与旧版</h2>
+      <ul class="gl-older">${['P02','P05'].map(extra).join('')}</ul>
+      <p class="caption">群里分享的五份 PDF。公开副本隐去了部分个人信息和推广入口。套餐、价格和可用地区请以订阅页为准。</p>
+      <div class="endlinks">${more('shelf','浏览全部 13 份资料') }${more('skills','群友的开源工具')}</div></div>`
   }
   // Keep drafts only while this document is open. Never put them in storage,
   // URLs, analytics, saved items or the shared offline edition.
@@ -395,15 +455,15 @@ function createReadingRoom(api){
   function sheet(q){
     const p=scenarios.find(s=>s.id===q.id)
     const values=drafts.get(p.id)||[]
-    return `<article class="column worksheet" data-form="${p.id}">${toolsBar(q,'tools','全部工具')}
-      <div class="kicker">观澜 · 工作表</div>${intro(p.tool,p.intro)}
+    return `<article class="column worksheet" data-form="${p.id}">${toolsBar(q,'read','找难题')}
+      <div class="kicker">观澜 · 随文练习</div>${intro(p.tool,p.intro)}
       <p class="caption">只在当前标签页临时保留，刷新后清空。请勿填写密码、个人身份信息或内部资料。</p>
       <label class="show-example"><input type="checkbox" id="show-example">对照示例填写 · 亲子活动改期</label>
       <ol>${p.fields.map((name,i)=>`<li><label for="worksheet-${i}"><span>${plain(name)}</span></label><p class="sample-answer" id="hint-${i}" hidden>例　${plain(data.examples[p.id][i])}</p><textarea id="worksheet-${i}" autocomplete="off" rows="2" maxlength="1500" data-row="${i}" placeholder="在这里写，或留空打印">${plain(values[i]||'')}</textarea>
         <p class="on-paper">${plain(values[i]||'')}</p></li>`).join('')}</ol>
       <div class="sheet-actions">${action('clip-form','复制整张','copy') }${action('markdown','下载文字','download') }${action('print','打印或存 PDF')}</div>
       <div class="sheet-extra">
-      <div class="endlinks">${more(routeOf(p.ids[0]),'读这张表的用法') }${downloads()}</div></div>
+      <div class="endlinks">${more(routeOf(p.ids[0]),'读这张表的用法') }${more('practice','其他实践办法')}</div></div>
       <p class="on-paper">观澜 · AI Sparks　${site}#sheet/${q.id}</p></article>`
   }
   function formText(){
@@ -455,11 +515,6 @@ function createReadingRoom(api){
         break
       }
       case 'print':window.print();break
-      case 'blank-pdf':{
-        const pdf=document.getElementById('workbook').textContent.trim()
-        file('data:application/pdf;base64,'+pdf,'观澜-七张工作表.pdf')
-        break
-      }
       case 'filter-type':
         for(const node of page.querySelectorAll('[data-type]'))node.setAttribute('aria-pressed',String(node===b))
         filterGuides()
@@ -478,13 +533,8 @@ function createReadingRoom(api){
     }
     if(q.kind==='工具')return [q.lead,...q.fields]
     if(q.kind==='导读')return [q.lead,'第 '+q.at+' 页',q.kit,q.limit,q.file?site+'materials/'+q.file:q.ref?references[q.ref][2]:'']
-    if(perspectives[q.id]){
-      const p=perspectives[q.id]
-      return ['编辑解读 · '+p.tag,p.gift,p.limit,'编者提问 · '+p.ask,...inOrder(p.evidence,e=>e[0]).map(([key,mark])=>{
-        const v=display(key)
-        return v.time+' · '+mark+' · '+v.kind+'\n> '+v.value+(v.context?'\n\n'+v.context:'')+(v.origin==='archive'?'\n\n'+site+v.route:'')
-      })]
-    }
+    if(q.profile)return [q.profile.title,...q.profile.paragraphs,...excerpts(q).map(v=>
+      v.time+' · '+(v.origin==='archive'?'逐条档案':'群聊原文节选')+'\n> '+v.excerpt+(v.context?'\n\n'+v.context:'')+(v.origin==='archive'?'\n\n'+site+v.route:''))]
     return null
   }
   return {home,article,library,directory,tools,guide,sheet,exportLines,pathPage,perspective,followBoat,
